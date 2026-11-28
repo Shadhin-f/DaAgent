@@ -5,7 +5,7 @@ const store = require('./store');
 const git = require('./git');
 const { notify } = require('./notify');
 const { WindowTracker, refineWithLimits } = require('./windows');
-const { decide } = require('./scheduler');
+const { decide, normalizeSlots } = require('./scheduler');
 const { Pipeline, LimitError, BudgetStop, PHASES } = require('./pipeline');
 const { STAGE_MODEL } = require('./router');
 const remote = require('./remote');
@@ -69,7 +69,9 @@ class Engine extends EventEmitter {
     const r = this.run;
     if (r && l.fiveHourResetsAt > Date.now()) {
       const cfg = config.get();
-      const want = Math.min(r.start + cfg.schedule.workMinutes * MIN, l.fiveHourResetsAt - 2 * MIN);
+      const winStart = l.fiveHourResetsAt - cfg.schedule.windowHours * 60 * MIN;
+      const want = r.slot ? Math.min(winStart + r.slot[1] * MIN, l.fiveHourResetsAt - 2 * MIN)
+        : Math.min(r.start + cfg.schedule.workMinutes * MIN, l.fiveHourResetsAt - 2 * MIN);
       if (Math.abs(want - r.deadline) > MIN) {
         r.deadline = want; r.hardDeadline = want + cfg.schedule.graceMinutes * MIN;
         this.log(`Session budget re-synced to real window: until ${new Date(want).toLocaleTimeString()}`, 'info');
@@ -205,7 +207,8 @@ class Engine extends EventEmitter {
       permissions: [...this.perms.values()].map(({ timer, resolve, ...x }) => x),
       remote: { url: this.remoteUrl || null, status: this.tunnel.status, paired: !!remote.state.pairedAt, ntfyTopic: remote.state.ntfyTopic,
         launcher: cfg.remote.useLauncher ? remote.launcherUrl() : null, alwaysAllow: remote.state.alwaysAllow || [], ntfy: cfg.remote.ntfy },
-      config: { workMinutes: cfg.schedule.workMinutes, lastHourMinutes: cfg.schedule.lastHourMinutes, owner: cfg.github.owner, permissionMode: cfg.permissionMode,
+      config: { scheduleMode: cfg.schedule.mode, slots: normalizeSlots(cfg.schedule.slots, cfg.schedule.windowHours * 60), windowHours: cfg.schedule.windowHours,
+        workMinutes: cfg.schedule.workMinutes, lastHourMinutes: cfg.schedule.lastHourMinutes, owner: cfg.github.owner, permissionMode: cfg.permissionMode,
         approvalMode: cfg.approvalMode, permissionTimeoutMinutes: cfg.remote.permissionTimeoutMinutes, useBrowser: cfg.assets.useBrowser, interests: cfg.interests,
         startWhenIdle: cfg.schedule.startWhenIdle, deferWhileUserActive: cfg.schedule.deferWhileUserActive, notify: cfg.notify }
     };
@@ -247,7 +250,11 @@ class Engine extends EventEmitter {
     }
     this.decision = decide({ now, block, lastUserTs, runs: this.state.runs, limits: this.state.limits, cfg: config.get(), paused: this.state.paused });
     this.state.status = this.state.paused ? 'paused' : 'waiting';
-    if (this.decision.action === 'run') this.startRun(this.decision.reason, this.decision.deadline, this.decision.mode);
+    if (this.decision.action === 'run') this.startRun(this.decision.reason, this.decision.deadline, this.decision.mode, this.decision.slot);
+    else if (this.decision.action === 'anchor' && now - (this.lastProbe || 0) > 3 * MIN) {
+      // custom slots need a window to measure from: a tiny Haiku ping opens one and returns its exact reset time
+      this.lastProbe = now; this.log('Opening a Claude window with a tiny ping so your work slots can line up', 'info'); this.probe();
+    }
     this.broadcast();
   }
 
@@ -281,10 +288,10 @@ class Engine extends EventEmitter {
   }
   addIdea(text) { if (!text?.trim()) return; this.state.inbox.push(text.trim().slice(0, 300)); this.save(); this.broadcast(); this.log(`Idea added to inbox: ${text}`, 'info'); }
 
-  async startRun(reason, deadline, mode) {
+  async startRun(reason, deadline, mode, slot) {
     if (this.run) return;
     const cfg = config.get();
-    const run = this.run = { id: Date.now().toString(36), start: Date.now(), deadline, hardDeadline: deadline + cfg.schedule.graceMinutes * MIN, mode, reason, tasksDone: 0, calls: 0, cost: 0 };
+    const run = this.run = { id: Date.now().toString(36), start: Date.now(), deadline, hardDeadline: deadline + cfg.schedule.graceMinutes * MIN, mode, reason, slot: slot || undefined, tasksDone: 0, calls: 0, cost: 0 };
     this.state.runs.push(run); if (this.state.runs.length > 200) this.state.runs.shift();
     this.state.status = 'working'; this.stopRequested = false;
     this.emit('working', true);

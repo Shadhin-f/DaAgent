@@ -35,6 +35,8 @@ function render() {
   $('#decision').textContent = S.run ? `${S.run.reason}` : (S.decision?.reason || '—');
   $('#btnRun').disabled = !!S.run;
   $('#btnPause').textContent = S.paused ? '▶ RESUME' : '⏸ PAUSE';
+  $('#lgZone').textContent = S.config.scheduleMode === 'custom' ? 'your work slots' : 'last hour zone';
+  slotEd.update(S);
   renderFlow(); renderWindow(); renderProject(); renderChart(); renderModels(); renderIntel(); renderFoot(); renderPerms();
   const a = S.activity;
   $('#actHint').innerHTML = a ? `<span class="chip m-${a.model}"><i></i>${a.model} · ${esc(a.label).slice(0, 48)}</span>` : (S.run ? 'between steps' : 'idle');
@@ -118,8 +120,8 @@ function renderWindow() {
   for (let i = 0; i < 5; i++) { const a = i / 5 * 2 * Math.PI; el('line', { x1: 120 + 108 * Math.sin(a), y1: 120 - 108 * Math.cos(a), x2: 120 + 114 * Math.sin(a), y2: 120 - 114 * Math.cos(a), stroke: '#34465c', 'stroke-width': 2 }, svg); }
   if (has) {
     const span = w.end - w.start, f = (t) => Math.max(0, Math.min(1, (t - w.start) / span));
-    const lh = (S.config.lastHourMinutes * 60e3) / span;
-    el('path', { d: arc(120, 120, 113, 1 - lh, 1), fill: 'none', stroke: '#ff2bd6', 'stroke-width': 4, 'stroke-linecap': 'round', style: 'filter:drop-shadow(0 0 5px #ff2bd6)' }, svg);
+    const zones = S.config.scheduleMode === 'custom' ? S.config.slots.map(([a, b]) => [a * 60e3 / span, b * 60e3 / span]) : [[1 - (S.config.lastHourMinutes * 60e3) / span, 1]];
+    for (const [z0, z1] of zones) el('path', { d: arc(120, 120, 113, z0 + .003, z1 - .003), fill: 'none', stroke: '#ff2bd6', 'stroke-width': 4, 'stroke-linecap': 'round', style: 'filter:drop-shadow(0 0 5px #ff2bd6)' }, svg);
     el('path', { d: arc(120, 120, 100, 0, f(now)), fill: 'none', stroke: '#00e5ff', 'stroke-width': 10, 'stroke-linecap': 'round', style: 'filter:drop-shadow(0 0 6px #00e5ff)' }, svg);
     for (const r of (S.runs || [])) {
       if (r.start > w.end || (r.end || now) < w.start) continue;
@@ -262,10 +264,14 @@ async function openRemote() {
   if (!r.qr && !$('#remoteModal').hidden) setTimeout(openRemote, 3000);
 }
 $('#btnRemote').onclick = openRemote;
+const slotEd = SlotEditor($('#slotEditor'), { post });
+$('#btnSched').onclick = () => { $('#schedModal').hidden = false; };
+$('#schedClose').onclick = () => { $('#schedModal').hidden = true; };
+$('#schedModal').onclick = (e) => { if (e.target.id === 'schedModal') $('#schedModal').hidden = true; };
 const closeRemote = () => { $('#remoteModal').hidden = true; };
 $('#rmClose').onclick = closeRemote;
 $('#remoteModal').onclick = (e) => { if (e.target.id === 'remoteModal') closeRemote(); };   // click outside
-addEventListener('keydown', (e) => { if (e.key === 'Escape') closeRemote(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeRemote(); $('#schedModal').hidden = true; } });
 $('#rmRotate').onclick = async () => { if (confirm('Create a new pairing key? Paired phones will need to scan again.')) { await post('/api/remote/rotate'); openRemote(); } };
 
 // approvals also pop up on the PC

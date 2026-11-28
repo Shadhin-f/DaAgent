@@ -1,0 +1,34 @@
+/* DaAgent schedule editor: pick work frames inside the 5-hour window (shared by dashboard + phone remote) */
+.se { display: grid; gap: 14px; }
+.se-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, .35); border: 1px solid rgba(0, 229, 255, .14); }
+.se-mode button { background: none; border: 0; color: var(--dim); font: 700 11px var(--display); letter-spacing: .14em; padding: 11px 6px; border-radius: 9px; cursor: pointer; }
+.se-mode button small { display: block; font: 500 11px var(--ui); letter-spacing: 0; margin-top: 3px; opacity: .8; }
+.se-mode button.on { color: #fff; background: linear-gradient(135deg, rgba(0, 229, 255, .25), rgba(255, 43, 214, .25)); box-shadow: 0 0 14px rgba(0, 229, 255, .25); }
+.se-desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--dim); }
+.se-desc b { color: #fff; font-weight: 600; }
+.se-body[data-off] { opacity: .45; }
+.se-cells { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; user-select: none; -webkit-user-select: none; }
+.se-cell { position: relative; height: 46px; border-radius: 8px; border: 1px solid rgba(0, 229, 255, .18); background: rgba(0, 229, 255, .04);
+  cursor: pointer; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5px; font: 600 9px var(--mono); color: var(--faint);
+  transition: background .15s, border-color .15s, box-shadow .15s; touch-action: manipulation; }
+.se-cell:hover { border-color: rgba(0, 229, 255, .5); }
+.se-cell.on { background: linear-gradient(180deg, rgba(255, 43, 214, .55), rgba(255, 43, 214, .22)); border-color: var(--mag); color: #fff; box-shadow: 0 0 12px rgba(255, 43, 214, .45); }
+.se-cell.past::after { content: ''; position: absolute; inset: 0; border-radius: 7px; background: repeating-linear-gradient(135deg, rgba(0, 0, 0, .35) 0 4px, transparent 4px 8px); }
+.se-cell.now { outline: 2px solid #fff; outline-offset: 1px; }
+.se-cell.now::before { content: 'NOW'; position: absolute; top: 4px; font: 700 8px var(--display); letter-spacing: .1em; color: #fff; }
+.se-cell.ran::before { content: '✓'; position: absolute; top: 3px; font-size: 11px; color: var(--lime); text-shadow: 0 0 6px var(--lime); }
+.se-ticks { display: grid; grid-template-columns: repeat(5, 1fr) 0; margin-top: -4px; }
+.se-ticks div { font: 600 10px var(--mono); color: var(--dim); white-space: nowrap; }
+.se-ticks div:last-child { width: max-content; transform: translateX(-100%); text-align: right; }
+.se-ticks small { display: block; color: var(--cyan); font-size: 10px; }
+.se-pre { display: flex; flex-wrap: wrap; gap: 6px; }
+.se-pre button { font: 600 11px var(--ui); color: var(--dim); background: rgba(0, 0, 0, .3); border: 1px solid rgba(0, 229, 255, .18); border-radius: 999px; padding: 6px 11px; cursor: pointer; }
+.se-pre button:hover { color: #fff; border-color: var(--cyan); }
+.se-sum { font: 500 12px var(--mono); color: var(--dim); line-height: 1.5; }
+.se-sum b { color: var(--mag); }
+.se-foot { display: flex; align-items: center; gap: 10px; }
+.se-foot .se-dirty { flex: 1; font: 600 11px var(--ui); color: var(--amber); }
+.se-save { font: 700 12px var(--display); letter-spacing: .16em; padding: 11px 18px; border-radius: 10px; cursor: pointer; border: 1px solid rgba(182, 255, 59, .55); color: var(--lime); background: rgba(182, 255, 59, .09); }
+.se-save:disabled { opacity: .35; cursor: default; }
+.se-save:not(:disabled) { box-shadow: 0 0 14px rgba(182, 255, 59, .3); }
+@media (max-width: 420px) { .se-cell { height: 42px; font-size: 8px; } }

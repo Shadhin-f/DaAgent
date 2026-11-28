@@ -31,6 +31,8 @@ curl -s $H http://127.0.0.1:7777/api/abort                       # stop the runn
 curl -s $H -H 'Content-Type: application/json' -d '{"text":"<instruction>"}' http://127.0.0.1:7777/api/directive   # steer the agents on the current project
 curl -s $H -H 'Content-Type: application/json' -d '{"id":"<permission id>","decision":"allow","always":false}' http://127.0.0.1:7777/api/permission
 curl -s $H -H 'Content-Type: application/json' -d '{"approvalMode":"remote"}' http://127.0.0.1:7777/api/config      # 'auto' | 'remote' (ask the owner)
+curl -s $H -H 'Content-Type: application/json' -d '{"scheduleMode":"custom","slots":[[0,30],[240,300]]}' http://127.0.0.1:7777/api/config   # work only in these minute ranges of each 5h window
+curl -s $H -H 'Content-Type: application/json' -d '{"scheduleMode":"auto"}' http://127.0.0.1:7777/api/config      # back to smart timing (idle -> now, else last hour)
 ```
 
 Pending approvals are listed in `/api/state` under `permissions`. Only approve or deny one when the user says so explicitly. The phone remote is at `<tunnel>/m` (`remote.url` in state), and the stable launcher is at `remote.launcher`.

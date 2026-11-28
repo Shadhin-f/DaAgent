@@ -10,7 +10,9 @@ const DEFAULTS = {
   port: 7777,
   github: { owner: 'shadhin-f', visibility: 'public', enabled: true },
   schedule: {
-    workMinutes: 30,          // agent work budget per 5-hour Claude window
+    mode: 'auto',             // 'auto' = smart (idle -> now, otherwise last hour) · 'custom' = only inside the slots below
+    slots: [[240, 300]],      // custom mode: work frames as [fromMin, toMin] from the window start (0..300); several allowed
+    workMinutes: 30,          // auto mode: agent work budget per 5-hour Claude window
     windowHours: 5,
     lastHourMinutes: 60,      // when you already opened the window, DaAgent works inside its last hour
     startWhenIdle: true,      // no active window at all -> DaAgent opens one and works right away

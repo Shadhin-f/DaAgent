@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="m.css">
+<link rel="stylesheet" href="slots.css">
 </head>
 <body>
 <div class="bg"></div>
@@ -60,7 +61,7 @@
       </div>
       <div class="card">
         <div class="lbl">5-HOUR WINDOW <span id="winTxt" class="dim"></span></div>
-        <div class="win"><div class="win-lh" id="winLh"></div><div class="win-el" id="winEl"></div><div id="winRuns"></div><div class="win-now" id="winNow"></div></div>
+        <div class="win"><div id="winZones"></div><div class="win-el" id="winEl"></div><div id="winRuns"></div><div class="win-now" id="winNow"></div></div>
         <div class="meters">
           <div class="meter"><label>5H</label><div class="bar"><i id="m5"></i></div><b id="m5t">—</b></div>
           <div class="meter"><label>7D</label><div class="bar"><i id="m7"></i></div><b id="m7t">—</b></div>
@@ -120,9 +121,13 @@
         <div class="seg" id="segMode"><button data-v="auto">AUTO <small>classifier</small></button><button data-v="remote">ASK ME <small>phone</small></button></div>
         <div class="set"><span>Auto-deny after (min)</span><div class="step"><button data-step="permissionTimeoutMinutes" data-d="-5">−</button><b id="sTimeout">10</b><button data-step="permissionTimeoutMinutes" data-d="5">+</button></div></div>
       </div>
+      <div class="card" id="schedCard">
+        <div class="lbl">WORK TIMES IN EACH 5H WINDOW</div>
+        <div id="slotEditor"></div>
+      </div>
       <div class="card">
         <div class="lbl">SCHEDULE</div>
-        <div class="set"><span>Work per window (min)</span><div class="step"><button data-step="workMinutes" data-d="-5">−</button><b id="sWork">30</b><button data-step="workMinutes" data-d="5">+</button></div></div>
+        <div class="set"><span>Auto mode: minutes per window</span><div class="step"><button data-step="workMinutes" data-d="-5">−</button><b id="sWork">30</b><button data-step="workMinutes" data-d="5">+</button></div></div>
         <label class="set"><span>Start when Claude is idle</span><input type="checkbox" class="tog" data-k="startWhenIdle"></label>
         <label class="set"><span>Wait while I'm using Claude</span><input type="checkbox" class="tog" data-k="deferWhileUserActive"></label>
         <label class="set"><span>Logo via ChatGPT/Gemini</span><input type="checkbox" class="tog" data-k="useBrowser"></label>
@@ -152,6 +157,7 @@
   </nav>
 </div>
 <div id="toast" class="toast"></div>
+<script src="slots.js"></script>
 <script src="m.js"></script>
 </body>
 </html>

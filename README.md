@@ -14,6 +14,9 @@ DaAgent runs in your Windows tray. It reads your Claude Code activity and works 
 | 5-hour window ≥ 90% used, or 7-day ≥ 85% | Doesn't start, to leave the quota for you |
 | You hit a usage limit | Pauses until the window resets |
 
+### Your own work times (custom slots)
+Click **⚙ SCHEDULE** on the 5-Hour Window panel (or open **Control → Work times** on the phone remote), switch to **MY SLOTS**, and tap or drag across the 30-minute cells to choose when DaAgent works. You can pick several frames, for example `+0:00–0:30` and `+4:00–5:00`. Then press **Save**. The slots are measured from the start of each 5-hour window. DaAgent works once in each slot and stops when the slot ends, at the latest 2 minutes before the reset. It still holds back while you're using Claude and when the quota caps are reached. If no window is open and none of your slots starts at `+0:00`, DaAgent opens a window with a tiny Haiku ping so the slots line up. Switch back to **AUTO** at any time to return to the smart timing above.
+
 To estimate the window, DaAgent reads the timestamps in your local transcripts (`~/.claude/projects`). It then syncs with the **real reset time and utilization** from the Claude CLI's `rate_limit_event`.
 
 ## Pipeline
@@ -39,7 +42,7 @@ If `gh` isn't set up, projects stay in `workspace/` and get published automatica
 ## Configure
 Put your changes in `config.local.json`. It overrides the defaults in [`src/config.js`](src/config.js). Some examples:
 ```json
-{ "schedule": { "workMinutes": 30 }, "github": { "owner": "shadhin-f", "visibility": "public" },
+{ "schedule": { "workMinutes": 30, "mode": "custom", "slots": [[0, 30], [240, 300]] }, "github": { "owner": "shadhin-f", "visibility": "public" },
   "permissionMode": "auto", "assets": { "useBrowser": true }, "interests": ["AI agents", "self-hosted tools"] }
 ```
 `permissionMode: "auto"` lets Claude Code's safety classifier approve or deny each worker's actions. Workers run inside `workspace/<project>` and never push to git themselves. DaAgent does the pushing.

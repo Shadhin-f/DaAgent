@@ -10,10 +10,11 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./config');
 const remote = require('./remote');
+const { normalizeSlots } = require('./scheduler');
 
 const UI = path.join(config.ROOT, 'ui');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
-const PUBLIC_REMOTE = new Set(['/m', '/m.css', '/m.js', '/theme.css', '/logo.svg', '/manifest.webmanifest', '/sw.js', '/icon-192.png', '/icon-512.png', '/healthz']);
+const PUBLIC_REMOTE = new Set(['/m', '/m.css', '/m.js', '/slots.js', '/slots.css', '/theme.css', '/logo.svg', '/manifest.webmanifest', '/sw.js', '/icon-192.png', '/icon-512.png', '/healthz']);
 const LOCAL_ONLY = new Set(['/api/remote/info', '/api/remote/rotate', '/api/toggle-widget']);
 
 function ensureIcons() {
@@ -110,6 +111,8 @@ function startServer(engine, hooks = {}) {
           const c = {};
           const num = (v, lo, hi) => Math.max(lo, Math.min(hi, +v));
           if (b.workMinutes) (c.schedule ??= {}).workMinutes = num(b.workMinutes, 5, 120);
+          if (b.scheduleMode === 'auto' || b.scheduleMode === 'custom') (c.schedule ??= {}).mode = b.scheduleMode;
+          if (Array.isArray(b.slots)) (c.schedule ??= {}).slots = normalizeSlots(b.slots, config.get().schedule.windowHours * 60);
           if (typeof b.startWhenIdle === 'boolean') (c.schedule ??= {}).startWhenIdle = b.startWhenIdle;
           if (typeof b.deferWhileUserActive === 'boolean') (c.schedule ??= {}).deferWhileUserActive = b.deferWhileUserActive;
           if (typeof b.useBrowser === 'boolean') c.assets = { useBrowser: b.useBrowser };
@@ -120,7 +123,8 @@ function startServer(engine, hooks = {}) {
           if (Array.isArray(b.interests)) c.interests = b.interests.map(s => String(s).slice(0, 80)).filter(Boolean).slice(0, 12);
           config.update(c);
           engine.log(`Settings changed${isRemote ? ' from phone' : ''}: ${Object.keys(b).join(', ')}`, 'info');
-          engine.broadcast(); return json(res, 200, { ok: true });
+          if (c.schedule && !engine.run) engine.tick(); else engine.broadcast();
+          return json(res, 200, { ok: true });
         }
       }
       return json(res, 404, { error: 'unknown' });

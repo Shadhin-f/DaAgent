@@ -235,3 +235,10 @@ body { background: var(--bg); min-height: 100vh; overflow-x: hidden; }
   .top { padding: 12px 16px; } .brand-sub { display: none; } .router { grid-template-columns: 1fr; }
   .clock { display: none; }
 }
+
+/* schedule */
+.window .ph { gap: 8px; }
+.window .ph .hint { margin-left: auto; }
+.sched-btn { padding: 5px 9px; font-size: 10px; letter-spacing: .14em; }
+.sched-box { width: min(620px, calc(100vw - 32px)); }
+.legend b { font-weight: inherit; }

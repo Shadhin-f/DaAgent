@@ -119,11 +119,12 @@ function render(prev) {
   if (w.start && w.end > now) {
     const span = w.end - w.start, f = (t) => Math.max(0, Math.min(1, (t - w.start) / span)) * 100;
     $('#winEl').style.width = f(now) + '%';
-    $('#winLh').style.width = (S.config.lastHourMinutes * 60e3 / span * 100) + '%';
+    const zones = S.config.scheduleMode === 'custom' ? S.config.slots : [[S.config.windowHours * 60 - S.config.lastHourMinutes, S.config.windowHours * 60]];
+    $('#winZones').innerHTML = zones.map(([a, b]) => `<div class="win-lh" style="left:${a * 60e3 / span * 100}%;width:${(b - a) * 60e3 / span * 100}%"></div>`).join('');
     $('#winNow').style.left = `calc(${f(now)}% - 1px)`;
     $('#winRuns').innerHTML = (S.runs || []).filter(r => (r.end || now) > w.start).map(r => `<div class="win-run" style="left:${f(r.start)}%;width:${Math.max(1, f(r.end || r.deadline) - f(r.start))}%"></div>`).join('');
     $('#winTxt').textContent = ` ${tm(w.start)} → ${tm(w.end)}`;
-  } else { $('#winEl').style.width = 0; $('#winRuns').innerHTML = ''; $('#winTxt').textContent = ' none open'; }
+  } else { $('#winZones').innerHTML = ''; $('#winEl').style.width = 0; $('#winRuns').innerHTML = ''; $('#winTxt').textContent = ' none open'; }
   const L = S.limits, pct = (v) => v == null ? '—' : Math.round(v * 100) + '%';
   $('#m5').style.width = (L?.fiveHour || 0) * 100 + '%'; $('#m5t').textContent = pct(L?.fiveHour);
   $('#m7').style.width = (L?.sevenDay || 0) * 100 + '%'; $('#m7t').textContent = pct(L?.sevenDay);
@@ -174,8 +175,10 @@ function renderBuild() {
   $('#trends').innerHTML = tr ? [...tr].sort((a, b) => b.heat - a.heat).map(t => `<div class="item"><h4>${esc(t.title)}<span class="chip m-git">${t.heat}/10</span></h4><p>${esc(t.summary)}</p><div class="heat" style="width:${t.heat * 10}%"></div></div>`).join('') : '<div class="dim">No research yet.</div>';
 }
 
+const slotEd = SlotEditor($('#slotEditor'), { post, toast });
 function renderControl() {
   const c = S.config;
+  slotEd.update(S);
   document.querySelectorAll('#segMode button').forEach(b => b.classList.toggle('on', b.dataset.v === c.approvalMode));
   $('#sWork').textContent = c.workMinutes; $('#sTimeout').textContent = c.permissionTimeoutMinutes;
   const vals = { startWhenIdle: c.startWhenIdle, deferWhileUserActive: c.deferWhileUserActive, useBrowser: c.useBrowser, notify: c.notify, ntfy: S.remote.ntfy };

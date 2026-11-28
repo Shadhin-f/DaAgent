@@ -3,7 +3,7 @@
 const assert = require('assert');
 process.env.DAAGENT_DATA = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'daagent-test-'));
 process.env.DAAGENT_PORT = '7799';
-const { decide } = require('../src/scheduler');
+const { decide, normalizeSlots } = require('../src/scheduler');
 const { route, needsBrief } = require('../src/router');
 const { WindowTracker, refineWithLimits } = require('../src/windows');
 const { similarity, slugify } = require('../src/pipeline');
@@ -47,6 +47,48 @@ t('weekly cap protection', () => {
 t('rate-limited -> wait until reset', () => {
   const d = decide({ now, block: null, runs: [], cfg, limits: { status: 'rejected', fiveHourResetsAt: now + H } });
   assert.equal(d.action, 'wait'); assert.equal(d.nextAt, now + H);
+});
+
+console.log('custom work slots');
+const ccfg = structuredClone(DEFAULTS); ccfg.schedule.mode = 'custom'; ccfg.schedule.slots = [[0, 30], [120, 180], [270, 300]];
+t('slots are normalized: clamped, sorted, merged', () => {
+  assert.deepEqual(normalizeSlots([[270, 400], [0, 30], [30, 60], [100, 102], ['x', 5]], 300), [[0, 60], [270, 300]]);
+});
+t('inside a slot -> run until the slot ends', () => {
+  const block = { start: now - 2.5 * H, end: now + 2.5 * H };   // offset 150 min, inside [120,180]
+  const d = decide({ now, block, runs: [], cfg: ccfg });
+  assert.equal(d.action, 'run'); assert.equal(d.mode, 'slot'); assert.deepEqual(d.slot, [120, 180]); assert.equal(d.deadline, block.start + 180 * MIN);
+});
+t('between slots -> wait for the next slot', () => {
+  const block = { start: now - 1 * H, end: now + 4 * H };       // offset 60
+  const d = decide({ now, block, runs: [], cfg: ccfg });
+  assert.equal(d.action, 'wait'); assert.equal(d.nextAt, block.start + 120 * MIN);
+});
+t('a slot already worked this window is skipped (even if the window estimate shifted)', () => {
+  const block = { start: now - 2.5 * H, end: now + 2.5 * H };
+  const d = decide({ now, block, runs: [{ start: now - 25 * MIN, end: now - 1 * MIN, slot: [120, 180] }], cfg: ccfg });
+  assert.equal(d.action, 'wait'); assert.equal(d.nextAt, block.start + 270 * MIN);
+});
+t('last slot ends 2 min before the reset', () => {
+  const block = { start: now - 4.6 * H, end: now + 0.4 * H };
+  const d = decide({ now, block, runs: [], cfg: ccfg });
+  assert.equal(d.action, 'run'); assert.equal(d.deadline, block.end - 2 * MIN);
+});
+t('all slots done -> wait for the reset', () => {
+  const block = { start: now - 4.95 * H, end: now + 0.05 * H };
+  const d = decide({ now, block, runs: [], cfg: ccfg });
+  assert.equal(d.action, 'wait'); assert.equal(d.nextAt, block.end);
+});
+t('no window + slot at +0:00 -> start now; otherwise open a window with a ping', () => {
+  const d = decide({ now, block: null, runs: [], cfg: ccfg });
+  assert.equal(d.action, 'run'); assert.equal(d.deadline, now + 30 * MIN);
+  const c2 = structuredClone(ccfg); c2.schedule.slots = [[240, 300]];
+  assert.equal(decide({ now, block: null, runs: [], cfg: c2 }).action, 'anchor');
+});
+t('slot respects "you are using Claude" and the 5h cap', () => {
+  const block = { start: now - 2.5 * H, end: now + 2.5 * H };
+  assert.match(decide({ now, block, lastUserTs: now - MIN, runs: [], cfg: ccfg }).reason, /using Claude/);
+  assert.match(decide({ now, block, runs: [], cfg: ccfg, limits: { fiveHour: 0.95, fiveHourResetsAt: block.end } }).reason, /% used/);
 });
 t('paused', () => assert.equal(decide({ now, block: null, runs: [], cfg, paused: true }).action, 'wait'));
 

@@ -7,6 +7,7 @@
 <link rel="icon" href="logo.svg">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="slots.css">
 </head>
 <body>
 <div class="bg-grid"></div>
@@ -53,6 +54,12 @@
     </div>
   </div>
 </div>
+<div id="schedModal" class="modal" hidden>
+  <div class="modal-box panel sched-box">
+    <div class="ph"><h2>Work Schedule</h2><span class="hint">inside each 5-hour Claude window</span><button class="btn ghost" id="schedClose">✕</button></div>
+    <div id="slotEditor"></div>
+  </div>
+</div>
 <div id="permToast" class="perm-toast" hidden></div>
 
 <main class="grid">
@@ -67,7 +74,7 @@
   </section>
 
   <section class="panel window">
-    <div class="ph"><h2>5-Hour Window</h2><span class="hint" id="winHint">—</span></div>
+    <div class="ph"><h2>5-Hour Window</h2><span class="hint" id="winHint">—</span><button class="btn ghost sched-btn" id="btnSched" title="Choose when in each 5-hour window DaAgent works">⚙ SCHEDULE</button></div>
     <div class="ring-wrap">
       <svg id="ring" viewBox="0 0 240 240"></svg>
       <div class="ring-center">
@@ -80,7 +87,7 @@
       <div class="meter"><label>5H USED</label><div class="bar"><i id="m5"></i></div><b id="m5t">—</b></div>
       <div class="meter"><label>7D USED</label><div class="bar"><i id="m7"></i></div><b id="m7t">—</b></div>
     </div>
-    <div class="legend"><span><i class="lg-el"></i>elapsed</span><span><i class="lg-lh"></i>last hour zone</span><span><i class="lg-run"></i>DaAgent run</span></div>
+    <div class="legend"><span><i class="lg-el"></i>elapsed</span><span><i class="lg-lh"></i><b id="lgZone">last hour zone</b></span><span><i class="lg-run"></i>DaAgent run</span></div>
   </section>
 
   <section class="panel project">
@@ -135,6 +142,7 @@
   <span>DaAgent v0.1 · local engine 127.0.0.1</span>
 </footer>
 
+<script src="slots.js"></script>
 <script src="dashboard.js"></script>
 </body>
 </html>
