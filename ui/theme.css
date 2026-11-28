@@ -1,0 +1,58 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=JetBrains+Mono:wght@400;600&family=Rajdhani:wght@500;600;700&display=swap');
+
+:root {
+  --bg: #03050b;
+  --bg2: #070b16;
+  --panel: rgba(10, 16, 30, 0.62);
+  --panel-hi: rgba(16, 26, 48, 0.75);
+  --line: rgba(0, 229, 255, 0.14);
+  --line-hi: rgba(0, 229, 255, 0.38);
+  --text: #d6f4ff;
+  --dim: #6b87a3;
+  --faint: #34465c;
+  --cyan: #00e5ff;
+  --mag: #ff2bd6;
+  --vio: #a66bff;
+  --lime: #b6ff3b;
+  --amber: #ffb020;
+  --red: #ff4d6d;
+  --opus: #b77bff;
+  --sonnet: #00e5ff;
+  --haiku: #b6ff3b;
+  --git: #ffb020;
+  --display: 'Orbitron', 'Segoe UI', sans-serif;
+  --ui: 'Rajdhani', 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; color: var(--text); font-family: var(--ui); }
+::selection { background: rgba(0, 229, 255, .3); }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: rgba(0, 229, 255, .22); border-radius: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+.m-opus { --mc: var(--opus); }
+.m-sonnet { --mc: var(--sonnet); }
+.m-haiku { --mc: var(--haiku); }
+.m-git { --mc: var(--git); }
+.m-router { --mc: var(--sonnet); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: 600 10px/1 var(--display); letter-spacing: .14em; text-transform: uppercase;
+  padding: 5px 9px; border-radius: 99px;
+  color: var(--mc, var(--cyan)); border: 1px solid color-mix(in srgb, var(--mc, var(--cyan)) 45%, transparent);
+  background: color-mix(in srgb, var(--mc, var(--cyan)) 10%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--mc, var(--cyan)) 18%, transparent);
+  white-space: nowrap;
+}
+.chip i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spinr { to { transform: rotate(-360deg); } }
+@keyframes pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes breathe { 0%, 100% { transform: scale(.94); filter: brightness(.85); } 50% { transform: scale(1.04); filter: brightness(1.15); } }
+@keyframes shimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+@keyframes flicker { 0%, 100% { opacity: 1; } 92% { opacity: 1; } 93% { opacity: .4; } 94% { opacity: 1; } 97% { opacity: .7; } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

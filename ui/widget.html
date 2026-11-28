@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DaAgent Widget</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { background: transparent; overflow: hidden; height: 100%; user-select: none; }
+  .w {
+    --mc: var(--cyan);
+    position: absolute; inset: 6px; border-radius: 18px; padding: 12px 14px 12px 12px;
+    display: grid; grid-template-columns: 70px 1fr; gap: 12px; align-items: center;
+    background: linear-gradient(135deg, rgba(8, 13, 26, .9), rgba(4, 7, 15, .94));
+    -webkit-app-region: drag; overflow: hidden; isolation: isolate;
+  }
+  .w::before { /* animated neon border */
+    content: ''; position: absolute; inset: 0; border-radius: 18px; padding: 1.5px; z-index: -1;
+    background: conic-gradient(from var(--a, 0deg), var(--mc), transparent 30%, var(--mag) 50%, transparent 70%, var(--mc));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    animation: border 6s linear infinite;
+  }
+  .w::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(120px 80px at 40px 50%, color-mix(in srgb, var(--mc) 18%, transparent), transparent 70%); }
+  @property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+  @keyframes border { to { --a: 360deg; } }
+  .working::before { animation-duration: 2s; }
+
+  /* orb */
+  .orb { position: relative; width: 66px; height: 66px; }
+  .orb > * { position: absolute; inset: 0; border-radius: 50%; }
+  .r1 { border: 2px solid transparent; border-top-color: var(--mc); border-right-color: var(--mc); animation: spin 6s linear infinite; filter: drop-shadow(0 0 4px var(--mc)); }
+  .r2 { inset: 8px; border: 1.5px dashed color-mix(in srgb, var(--mag) 80%, transparent); animation: spinr 9s linear infinite; }
+  .r3 { inset: 15px; border: 2px solid transparent; border-bottom-color: var(--lime); border-left-color: var(--lime); animation: spin 4s linear infinite; opacity: .8; }
+  .core { inset: 23px; background: radial-gradient(circle, #fff 0 18%, var(--mc) 45%, transparent 72%); animation: breathe 3.2s ease-in-out infinite; }
+  .working .r1 { animation-duration: 1.1s; } .working .r2 { animation-duration: 2s; } .working .r3 { animation-duration: .8s; }
+  .working .core { animation-duration: .9s; }
+  .paused .orb { filter: grayscale(.8) brightness(.7); }
+
+  .info { min-width: 0; display: grid; gap: 4px; }
+  .row1 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .title { font: 900 12px/1 var(--display); letter-spacing: .3em; background: linear-gradient(90deg, var(--cyan), var(--mag)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .st { font: 700 9px/1 var(--display); letter-spacing: .18em; color: var(--mc); display: flex; align-items: center; gap: 5px; }
+  .st i { width: 6px; height: 6px; border-radius: 50%; background: var(--mc); box-shadow: 0 0 8px var(--mc); animation: pulse 1.2s infinite; }
+  .proj { font: 700 15px/1.15 var(--ui); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .act { font: 500 11.5px/1.2 var(--mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .act b { color: var(--mc); font-weight: 600; }
+  .row4 { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  .bar { height: 5px; border-radius: 5px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--mc), var(--mag), var(--mc)); background-size: 200% 100%; animation: shimmer 2.5s linear infinite; box-shadow: 0 0 8px var(--mc); transition: width .8s; }
+  .tm { font: 600 11px var(--mono); color: var(--text); }
+
+  .ctl { position: absolute; top: 8px; right: 10px; display: flex; gap: 4px; opacity: 0; transition: .2s; -webkit-app-region: no-drag; }
+  .w:hover .ctl { opacity: 1; }
+  .w:hover .st { opacity: 0; }
+  .ctl button { -webkit-app-region: no-drag; width: 24px; height: 22px; border-radius: 7px; border: 1px solid rgba(0, 229, 255, .35); background: rgba(0, 229, 255, .08); color: var(--text); font-size: 11px; cursor: pointer; display: grid; place-items: center; }
+  .ctl button:hover { background: rgba(0, 229, 255, .25); box-shadow: 0 0 10px rgba(0, 229, 255, .4); }
+  .off .orb { opacity: .3; }
+</style>
+</head>
+<body>
+<div class="w" id="w">
+  <div class="orb"><div class="r1"></div><div class="r2"></div><div class="r3"></div><div class="core"></div></div>
+  <div class="info">
+    <div class="row1"><span class="title">DAAGENT</span><span class="st" id="st"><i></i><span id="stt">…</span></span></div>
+    <div class="proj" id="proj">Connecting…</div>
+    <div class="act" id="act">—</div>
+    <div class="row4"><div class="bar"><i id="bar"></i></div><span class="tm" id="tm">--:--</span></div>
+  </div>
+  <div class="ctl">
+    <button id="bRun" title="Run now / pause">▶</button>
+    <button id="bDash" title="Open dashboard">⧉</button>
+    <button id="bHide" title="Hide widget (tray icon brings it back)">–</button>
+  </div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const MC = { opus: '#b77bff', sonnet: '#00e5ff', haiku: '#b6ff3b' };
+const post = (p) => fetch(p, { method: 'POST', headers: { 'X-DaAgent': '1' } }).catch(() => {});
+const fmt = (ms) => { if (ms == null || !isFinite(ms)) return '--:--'; ms = Math.max(0, ms); const h = Math.floor(ms / 36e5), m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1e3) % 60; return h ? `${h}h${String(m).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; };
+let S = null, last = '';
+function render() {
+  const w = $('#w'); if (!S) return;
+  w.className = 'w ' + (S.status === 'working' ? 'working' : S.paused ? 'paused' : '');
+  const model = S.activity?.model;
+  w.style.setProperty('--mc', MC[model] || (S.status === 'working' ? '#b6ff3b' : S.paused ? '#ffb020' : '#00e5ff'));
+  $('#stt').textContent = { working: 'WORKING', waiting: 'STANDBY', paused: 'PAUSED', idle: 'IDLE' }[S.status] || S.status;
+  const p = S.project;
+  $('#proj').textContent = p ? p.name : (S.registry?.[0]?.status === 'shipped' ? `✓ ${S.registry[0].name} shipped` : 'Awaiting next window');
+  $('#act').innerHTML = S.activity ? `<b>${model.toUpperCase()}</b> ${esc(S.activity.label)}` : last ? esc(last) : esc(S.decision?.reason || '—');
+  $('#bar').style.width = (p?.progress || 0) + '%';
+  $('#bRun').textContent = S.run ? '⏸' : '▶';
+  tick();
+}
+function tick() {
+  if (!S) return;
+  const now = Date.now();
+  $('#tm').textContent = S.run ? fmt(S.run.deadline - now) : S.paused ? 'paused' : 'in ' + fmt(S.decision?.nextAt ? S.decision.nextAt - now : null);
+}
+const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const es = new EventSource('/api/events');
+es.addEventListener('state', (e) => { S = JSON.parse(e.data).state; render(); });
+es.addEventListener('log', (e) => { const l = JSON.parse(e.data); if (l.level === 'tool' || l.level === 'result') { last = l.text; if (!S?.activity) render(); } });
+es.onerror = () => { $('#w').className = 'w off'; $('#proj').textContent = 'Engine offline'; };
+$('#bRun').onclick = () => post(S?.run ? '/api/pause' : (S?.paused ? '/api/resume' : '/api/run-now'));
+$('#bDash').onclick = () => post('/api/open-dashboard');
+$('#bHide').onclick = () => post('/api/toggle-widget');
+$('#w').ondblclick = () => post('/api/open-dashboard');
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

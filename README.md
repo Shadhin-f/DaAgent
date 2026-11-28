@@ -1,0 +1,51 @@
+<p align="center"><img src="ui/logo.svg" width="96" alt="DaAgent logo"></p>
+
+<h1 align="center">DaAgent</h1>
+<p align="center"><b>An autonomous agent studio that invents and ships a new open-source project, using only the leftover time in your Claude windows.</b></p>
+
+DaAgent runs in your Windows tray. It reads your Claude Code activity and works **30 minutes in each 5-hour Claude window**. Each time, it researches what's trending, picks a new idea it hasn't built before, and builds it. **Opus** plans the project, writes the base and reviews the code. **Sonnet** does most of the building and fixing. **Haiku** takes the easy tasks. Each project is pushed to its own GitHub repo, and you get a notification when it's ready to test.
+
+## How it schedules
+| Situation | What DaAgent does |
+|---|---|
+| No Claude window is open (you're idle) | Opens one and works for 30 min right away |
+| You opened the window | Waits until the **last hour** of the window, then works up to 30 min, finishing before the reset |
+| You've used Claude in the last 5 min | Waits until you stop |
+| 5-hour window ≥ 90% used, or 7-day ≥ 85% | Doesn't start, to leave the quota for you |
+| You hit a usage limit | Pauses until the window resets |
+
+To estimate the window, DaAgent reads the timestamps in your local transcripts (`~/.claude/projects`). It then syncs with the **real reset time and utilization** from the Claude CLI's `rate_limit_event`.
+
+## Pipeline
+`Research (Sonnet, web) → Ideate (Opus, checked against the registry + your GitHub repos) → Architect (Opus, tasks with difficulty 1–5) → Scaffold (Opus) → Build (Haiku/Sonnet by difficulty, Opus brief for hard tasks, escalation on failure) → Review (Opus) → Fix → Polish (Haiku: README/LICENSE/logo, optional ChatGPT/Gemini logo via Claude in Chrome) → Publish (gh)`
+
+Every step is a single headless `claude -p` call. Between steps DaAgent checks the time budget, so it can stop cleanly and pick up again in the next window. Workers don't get long transcripts. They get a small (≤3 KB) per-project memory file (`data/contexts/<slug>.md`), and each one ends its reply with a `SUMMARY:` line.
+
+Ways it saves tokens: only the tools each role needs (`--tools`), no MCP servers or skills in workers, `--exclude-dynamic-system-prompt-sections` so the prompt cache gets reused, JSON-schema output for planning steps, and Opus used only where its judgement pays off.
+
+## Install
+Requirements: Windows, Node 20+, git, [Claude Code](https://claude.com/claude-code) (logged in), and optionally the [GitHub CLI](https://cli.github.com) (`gh auth login`).
+
+```powershell
+npm install
+npm start            # tray app + always-on-top widget + dashboard (also registers itself to start with Windows)
+npm run daemon       # headless alternative, dashboard at http://127.0.0.1:7777
+npm run install-skill  # adds the /daagent skill to Claude Code
+npm test
+```
+
+If `gh` isn't set up, projects stay in `workspace/` and get published automatically once you run `gh auth login`.
+
+## Configure
+Put your changes in `config.local.json`. It overrides the defaults in [`src/config.js`](src/config.js). Some examples:
+```json
+{ "schedule": { "workMinutes": 30 }, "github": { "owner": "shadhin-f", "visibility": "public" },
+  "permissionMode": "auto", "assets": { "useBrowser": true }, "interests": ["AI agents", "self-hosted tools"] }
+```
+`permissionMode: "auto"` lets Claude Code's safety classifier approve or deny each worker's actions. Workers run inside `workspace/<project>` and never push to git themselves. DaAgent does the pushing.
+
+## UI
+* **Dashboard**: animated flow chart of the agents, the 5-hour window ring (time elapsed, last-hour zone, DaAgent runs), a progress chart, model mix, live agent feed, Trend Radar, shipped projects, an Idea Inbox where you can suggest the next project, and alerts.
+* **Widget**: an always-on-top orb that spins faster while it works and changes color with the model in use (violet = Opus, cyan = Sonnet, lime = Haiku). Drag it anywhere. Double-click to open the dashboard.
+
+MIT © shadhin-f

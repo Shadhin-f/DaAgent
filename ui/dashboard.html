@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DaAgent — Command Deck</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="bg-glow"></div>
+<div class="scan"></div>
+
+<header class="top">
+  <div class="brand">
+    <img src="logo.svg" alt="" class="brand-logo">
+    <div>
+      <div class="brand-name" data-text="DAAGENT">DAAGENT</div>
+      <div class="brand-sub">autonomous agent studio · opus guides · sonnet builds · haiku assists</div>
+    </div>
+  </div>
+  <div class="status-wrap">
+    <div id="status" class="status s-idle"><span class="dot"></span><b id="statusText">BOOTING</b></div>
+    <div id="decision" class="decision">Connecting to engine…</div>
+  </div>
+  <div class="actions">
+    <div class="clock" id="clock">--:--:--</div>
+    <button id="btnRun" class="btn primary" title="Start a 30-minute work session now">▶ RUN NOW</button>
+    <button id="btnPause" class="btn" title="Pause / resume autonomous mode">⏸ PAUSE</button>
+    <button id="btnWidget" class="btn ghost" title="Show / hide the always-on-top widget">⧉</button>
+  </div>
+</header>
+
+<main class="grid">
+  <section class="panel flow">
+    <div class="ph"><h2>Agent Flow</h2><span class="hint" id="flowHint">pipeline</span></div>
+    <svg id="flowSvg" viewBox="0 0 1000 285" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="router" id="router">
+      <div class="lane m-haiku"><span>HAIKU</span><em>difficulty 1–2 · docs · small edits</em></div>
+      <div class="lane m-sonnet"><span>SONNET</span><em>difficulty 3–5 · main builder & fixer</em></div>
+      <div class="lane m-opus"><span>OPUS</span><em>base · briefs for hard tasks · review · last-resort escalation</em></div>
+    </div>
+  </section>
+
+  <section class="panel window">
+    <div class="ph"><h2>5-Hour Window</h2><span class="hint" id="winHint">—</span></div>
+    <div class="ring-wrap">
+      <svg id="ring" viewBox="0 0 240 240"></svg>
+      <div class="ring-center">
+        <div class="rc-label" id="rcLabel">NEXT SESSION</div>
+        <div class="rc-time" id="rcTime">--:--</div>
+        <div class="rc-sub" id="rcSub">—</div>
+      </div>
+    </div>
+    <div class="meters">
+      <div class="meter"><label>5H USED</label><div class="bar"><i id="m5"></i></div><b id="m5t">—</b></div>
+      <div class="meter"><label>7D USED</label><div class="bar"><i id="m7"></i></div><b id="m7t">—</b></div>
+    </div>
+    <div class="legend"><span><i class="lg-el"></i>elapsed</span><span><i class="lg-lh"></i>last hour zone</span><span><i class="lg-run"></i>DaAgent run</span></div>
+  </section>
+
+  <section class="panel project">
+    <div class="ph"><h2>Current Build</h2><a id="repoLink" class="hint link" href="#" hidden>GitHub ↗</a></div>
+    <div id="projEmpty" class="empty">No active project — next session scouts trends and invents one.</div>
+    <div id="proj" hidden>
+      <div class="p-name" id="pName">—</div>
+      <div class="p-tag" id="pTag">—</div>
+      <div class="p-bar"><i id="pBar"></i><span id="pPct">0%</span></div>
+      <div class="p-meta" id="pMeta"></div>
+      <ul class="tasks" id="tasks"></ul>
+    </div>
+  </section>
+
+  <section class="panel progress">
+    <div class="ph"><h2>Progress</h2><span class="hint" id="progHint">—</span></div>
+    <canvas id="chart"></canvas>
+  </section>
+
+  <section class="panel models">
+    <div class="ph"><h2>Model Mix</h2><span class="hint">token routing</span></div>
+    <div class="donut-wrap"><svg id="donut" viewBox="0 0 160 160"></svg><div class="donut-c"><b id="dTotal">0</b><span>calls</span></div></div>
+    <div class="mrows" id="mrows"></div>
+  </section>
+
+  <section class="panel feed">
+    <div class="ph"><h2>Live Agent Feed</h2><span class="hint" id="actHint">idle</span></div>
+    <div class="console" id="console"></div>
+  </section>
+
+  <section class="panel intel">
+    <div class="tabs">
+      <button class="tab on" data-tab="trends">Trend Radar</button>
+      <button class="tab" data-tab="shipped">Shipped</button>
+      <button class="tab" data-tab="inbox">Idea Inbox</button>
+      <button class="tab" data-tab="alerts">Alerts</button>
+    </div>
+    <div class="tabp on" id="tab-trends"><div id="trends" class="list"></div></div>
+    <div class="tabp" id="tab-shipped"><div id="shipped" class="list"></div></div>
+    <div class="tabp" id="tab-inbox">
+      <form id="ideaForm" class="idea-form"><input id="ideaIn" placeholder="Seed an idea for the next project…" maxlength="300"><button class="btn primary">ADD</button></form>
+      <div id="inbox" class="list"></div>
+    </div>
+    <div class="tabp" id="tab-alerts"><div id="alerts" class="list"></div></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span id="ghStatus">GitHub: checking…</span>
+  <span id="permMode">—</span>
+  <span id="browserMode">—</span>
+  <span>DaAgent v0.1 · local engine 127.0.0.1</span>
+</footer>
+
+<script src="dashboard.js"></script>
+</body>
+</html>

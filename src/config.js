@@ -1,0 +1,65 @@
+// DaAgent configuration. Defaults live here; overrides go in config.local.json (git-ignored)
+// or are edited from the dashboard (Settings panel), which writes config.local.json.
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const LOCAL = path.join(ROOT, 'config.local.json');
+
+const DEFAULTS = {
+  port: 7777,
+  github: { owner: 'shadhin-f', visibility: 'public', enabled: true },
+  schedule: {
+    workMinutes: 30,          // agent work budget per 5-hour Claude window
+    windowHours: 5,
+    lastHourMinutes: 60,      // when you already opened the window, DaAgent works inside its last hour
+    startWhenIdle: true,      // no active window at all -> DaAgent opens one and works right away
+    deferWhileUserActive: true,
+    userActiveMinutes: 5,     // "you are using Claude" = your own transcripts touched in the last N minutes
+    weeklyCap: 0.85,          // stop if 7-day utilization is above this (protects your weekly quota)
+    fiveHourCapToStart: 0.9,  // don't start if the current 5h window is already this full
+    graceMinutes: 5,          // hard kill this long after the soft deadline
+    tickSeconds: 45
+  },
+  models: { opus: 'opus', sonnet: 'sonnet', haiku: 'haiku' },
+  permissionMode: 'auto',     // 'auto' (classifier-guarded), 'acceptEdits', or 'bypassPermissions'
+  interests: [
+    'AI agents & developer tooling',
+    'local-first productivity apps',
+    'self-hosted utilities',
+    'CLI tools developers would star',
+    'useful web services / micro-SaaS that can be open source'
+  ],
+  stackHints: 'Prefer Node.js/TypeScript or Python. No paid API keys required to run (optional keys OK). Must run locally on Windows with one or two commands. Small, focused, polished MVP.',
+  research: { cacheHours: 12 },
+  build: { maxTasks: 8, maxAttemptsPerTask: 3, reviewRounds: 1, verifyTimeoutMinutes: 5 },
+  assets: { useBrowser: true, targets: ['ChatGPT (chatgpt.com)', 'Gemini (gemini.google.com)'] },
+  autostart: true,
+  notify: true
+};
+
+function deepMerge(a, b) {
+  if (Array.isArray(b) || typeof b !== 'object' || b === null) return b;
+  const out = { ...a };
+  for (const k of Object.keys(b)) out[k] = k in a && typeof a[k] === 'object' && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
+  return out;
+}
+
+let cached = null;
+function load() {
+  let local = {};
+  try { local = JSON.parse(fs.readFileSync(LOCAL, 'utf8')); } catch { /* none yet */ }
+  cached = deepMerge(DEFAULTS, local);
+  return cached;
+}
+function get() { return cached || load(); }
+function update(patch) {
+  let local = {};
+  try { local = JSON.parse(fs.readFileSync(LOCAL, 'utf8')); } catch { }
+  local = deepMerge(local, patch);
+  fs.writeFileSync(LOCAL, JSON.stringify(local, null, 2));
+  return load();
+}
+
+module.exports = { ROOT, DEFAULTS, get, load, update,
+  DATA: path.join(ROOT, 'data'), WORKSPACE: path.join(ROOT, 'workspace') };

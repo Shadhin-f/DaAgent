@@ -1,0 +1,19 @@
+{
+  "name": "daagent",
+  "version": "0.1.0",
+  "description": "Autonomous tiered Claude agent studio: researches trends, invents a new open-source project every few windows, and builds it with Opus guiding Sonnet & Haiku — inside 30 minutes of each 5-hour Claude window.",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "daemon": "node src/daemon.js",
+    "run-now": "node src/daemon.js --run-now",
+    "test": "node test/run.js",
+    "install-skill": "node scripts/install-skill.js"
+  },
+  "keywords": ["claude", "agents", "autonomous", "orchestrator", "claude-code"],
+  "author": "shadhin-f",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.2.1"
+  }
+}
