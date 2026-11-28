@@ -8,8 +8,23 @@ const { WindowTracker, refineWithLimits } = require('./windows');
 const { decide } = require('./scheduler');
 const { Pipeline, LimitError, BudgetStop, PHASES } = require('./pipeline');
 const { STAGE_MODEL } = require('./router');
+const remote = require('./remote');
+const { Tunnel } = require('./tunnel');
+const { killAll } = require('./claude');
 
 const MIN = 60_000;
+
+// "cd x && npm test | tail" -> ['npm','tail']; used for "Always allow" rules on Bash commands
+function commandWords(cmd = '') {
+  return [...new Set(String(cmd).split(/&&|\|\||;|\|/).map(s => s.trim().split(/\s+/)[0]).filter(w => w && w !== 'cd'))];
+}
+function permKeys(tool, input = {}) {
+  if (tool === 'Bash' || tool === 'PowerShell') return commandWords(input.command).map(w => `${tool}:${w}`);
+  return [tool];
+}
+function permSummary(tool, input = {}) {
+  return String(input.command || input.file_path || input.url || input.pattern || input.query || JSON.stringify(input)).slice(0, 600);
+}
 
 const DEFAULT_STATE = {
   status: 'idle', paused: false, current: null, runs: [], limits: null, trends: null, inbox: [],
@@ -29,6 +44,8 @@ class Engine extends EventEmitter {
     this.run = null;
     this.window = null;
     this.decision = null;
+    this.perms = new Map();
+    this.tunnel = new Tunnel(this);
     this.state.status = this.state.paused ? 'paused' : 'idle';
     if (this.state.runs.length && !this.state.runs.at(-1).end) this.state.runs.at(-1).end = Date.now(); // crashed run
   }
@@ -79,7 +96,88 @@ class Engine extends EventEmitter {
     this.state.notifications = this.state.notifications.slice(0, 40);
     this.log(`${title} — ${body.split('\n')[0]}`, 'notify');
     if (config.get().notify) notify(title, body, url);
+    const route = /ready to test|shipped/i.test(title) ? 'projects' : '';
+    remote.push(title, body, { priority: /ready to test/i.test(title) ? 4 : 3, route });
     this.save();
+  }
+
+  // ---------- remote: permissions requested by agents (approvalMode 'remote')
+  requestPermission({ tool, input, label, model, cwd }) {
+    const keys = permKeys(tool, input);
+    const allow = remote.state.alwaysAllow || [];
+    if (keys.length && keys.every(k => allow.includes(k))) {
+      this.log(`✓ auto-allowed (always rule): ${tool} · ${permSummary(tool, input).slice(0, 100)}`, 'info');
+      return Promise.resolve({ behavior: 'allow' });
+    }
+    if (this.stopRequested) return Promise.resolve({ behavior: 'deny', message: 'DaAgent is stopping this session.' });
+    const id = Math.random().toString(36).slice(2, 10);
+    const timeoutMin = config.get().remote.permissionTimeoutMinutes;
+    return new Promise((resolve) => {
+      const p = { id, tool, summary: permSummary(tool, input), keys, label, model, project: this.state.current?.name, t: Date.now(), expiresAt: Date.now() + timeoutMin * MIN };
+      p.timer = setTimeout(() => this.decidePermission(id, 'deny', false, `The owner did not answer within ${timeoutMin} minutes. Find an approach that avoids this action.`), timeoutMin * MIN);
+      p.resolve = resolve;
+      this.perms.set(id, p);
+      this.log(`⚠ Approval needed: ${tool} · ${p.summary.slice(0, 120)}`, 'warn', { model });
+      remote.push(`🔐 Approve ${tool}?`, `${p.project || ''} · ${label || ''}\n${p.summary.slice(0, 300)}`, { priority: 5, tags: ['lock'], route: 'approvals' });
+      if (config.get().notify) notify(`🔐 DaAgent needs approval: ${tool}`, p.summary.slice(0, 200));
+      this.broadcast();
+    });
+  }
+  decidePermission(id, decision, always = false, message) {
+    const p = this.perms.get(id);
+    if (!p) return false;
+    clearTimeout(p.timer); this.perms.delete(id);
+    if (decision === 'allow' && always) {
+      remote.state.alwaysAllow = [...new Set([...(remote.state.alwaysAllow || []), ...p.keys])]; remote.save();
+    }
+    p.resolve(decision === 'allow' ? { behavior: 'allow' } : { behavior: 'deny', message: message || 'Denied by the owner. Choose a different approach.' });
+    this.log(`${decision === 'allow' ? '✓ Allowed' : '✗ Denied'}${always ? ' (always)' : ''}: ${p.tool} · ${p.summary.slice(0, 100)}`, decision === 'allow' ? 'result' : 'warn');
+    this.broadcast();
+    return true;
+  }
+  clearAlwaysAllow(key) { remote.state.alwaysAllow = key ? remote.state.alwaysAllow.filter(k => k !== key) : []; remote.save(); this.broadcast(); }
+
+  // ---------- remote: owner directives steer the agents mid-project
+  addDirective(text) {
+    text = String(text || '').trim().slice(0, 500);
+    if (!text) return;
+    const p = this.state.current;
+    if (p && p.slug) {
+      (p.directives = p.directives || []).push({ t: Date.now(), text });
+      this.pipeline.note(p, `OWNER: ${text}`);
+      this.log(`📣 Directive for ${p.name}: ${text}`, 'notify');
+    } else { this.addIdea(text); }
+    this.save(); this.broadcast();
+  }
+
+  abortRun() {
+    if (!this.run) return false;
+    this.stopRequested = true;
+    for (const id of [...this.perms.keys()]) this.decidePermission(id, 'deny', false, 'Session aborted by owner.');
+    killAll();
+    this.log('⏹ Session aborted by owner — work so far is committed', 'warn');
+    return true;
+  }
+
+  onTunnel(url) {
+    const prev = this.remoteUrl;
+    this.remoteUrl = url;
+    if (url && url !== prev) {
+      this.log(`📱 Remote online: ${url}/m`, 'notify');
+      remote.beacon(url);
+      if (remote.state.pairedAt) remote.push('📱 DaAgent remote online', 'Tap to open your remote control.', { priority: 2, tags: ['iphone'] });
+    }
+    this.broadcast();
+  }
+
+  async checkTunnel() {
+    if (!this.remoteUrl) return;
+    try {
+      const r = await fetch(this.remoteUrl + '/healthz', { signal: AbortSignal.timeout(15_000) });
+      this.tunnelFails = r.ok ? 0 : (this.tunnelFails || 0) + 1;
+    } catch { this.tunnelFails = (this.tunnelFails || 0) + 1; }
+    if (this.tunnelFails >= 3) { this.tunnelFails = 0; this.log('Tunnel unreachable — reconnecting', 'warn'); this.tunnel.restart(); }
+    else if (this.remoteUrl && Date.now() - (this.lastBeacon || 0) > 6 * 3600_000) { this.lastBeacon = Date.now(); remote.beacon(this.remoteUrl); }
   }
   upsertRegistry(p, status) {
     let r = this.registry.find(x => x.id === p.id);
@@ -103,8 +201,13 @@ class Engine extends EventEmitter {
       project: p && { id: p.id, name: p.name, slug: p.slug, phase: p.phase, progress: p.progress, repoUrl: p.repoUrl, idea: p.idea,
         plan: p.plan && { summary: p.plan.summary, run_command: p.plan.run_command, test_command: p.plan.test_command },
         tasks: p.tasks.map(t => ({ id: t.id, title: t.title, kind: t.kind, status: t.status, difficulty: t.difficulty, attempts: t.attempts, model: t.model })),
-        notes: p.notes.slice(-8), lastReview: p.lastReview, cost: p.cost, dir: p.dir },
-      config: { workMinutes: cfg.schedule.workMinutes, lastHourMinutes: cfg.schedule.lastHourMinutes, owner: cfg.github.owner, permissionMode: cfg.permissionMode, useBrowser: cfg.assets.useBrowser, interests: cfg.interests }
+        notes: p.notes.slice(-8), lastReview: p.lastReview, cost: p.cost, dir: p.dir, directives: (p.directives || []).slice(-10) },
+      permissions: [...this.perms.values()].map(({ timer, resolve, ...x }) => x),
+      remote: { url: this.remoteUrl || null, status: this.tunnel.status, paired: !!remote.state.pairedAt, ntfyTopic: remote.state.ntfyTopic,
+        launcher: cfg.remote.useLauncher ? remote.launcherUrl() : null, alwaysAllow: remote.state.alwaysAllow || [], ntfy: cfg.remote.ntfy },
+      config: { workMinutes: cfg.schedule.workMinutes, lastHourMinutes: cfg.schedule.lastHourMinutes, owner: cfg.github.owner, permissionMode: cfg.permissionMode,
+        approvalMode: cfg.approvalMode, permissionTimeoutMinutes: cfg.remote.permissionTimeoutMinutes, useBrowser: cfg.assets.useBrowser, interests: cfg.interests,
+        startWhenIdle: cfg.schedule.startWhenIdle, deferWhileUserActive: cfg.schedule.deferWhileUserActive, notify: cfg.notify }
     };
   }
   broadcast() { clearTimeout(this._bT); this._bT = setTimeout(() => this.event('state', { state: this.snapshot() }), 150); }
@@ -116,6 +219,10 @@ class Engine extends EventEmitter {
     this.tick();
     this.timer = setInterval(() => this.tick(), config.get().schedule.tickSeconds * 1000);
     this.ghTimer = setInterval(() => this.refreshGithub(), 15 * MIN);
+    if (!process.env.DAAGENT_NO_TUNNEL) {
+      this.tunnel.start();
+      this.tunnelTimer = setInterval(() => this.checkTunnel(), 5 * MIN);
+    }
   }
 
   computeWindow(now = Date.now()) {
@@ -201,16 +308,16 @@ class Engine extends EventEmitter {
         if (before === after) { run.stuck = (run.stuck || 0) + 1; if (run.stuck >= 4) { endReason = 'no progress — will retry next window'; break; } }
         else run.stuck = 0;
       }
-      if (this.stopRequested) endReason = 'paused';
+      if (this.stopRequested) endReason = this.state.paused ? 'paused' : 'stopped by owner';
     } catch (e) {
       if (e instanceof LimitError) { endReason = 'usage limit'; if (e.limits) this.setLimits(e.limits); }
-      else if (e instanceof BudgetStop) endReason = 'budget';
+      else if (e instanceof BudgetStop) endReason = this.stopRequested ? (this.state.paused ? 'paused' : 'stopped by owner') : 'budget';
       else { endReason = 'error: ' + e.message; this.log(e.stack || e.message, 'error'); }
     } finally {
       const p = this.state.current;
       if (p?.dir && p.slug) { await git.commit(p.dir, 'wip: end of DaAgent session').catch(() => { }); if (p.repoUrl) await this.pipeline.publishRepo(p, false).catch(() => { }); }
       run.end = Date.now(); run.endReason = endReason;
-      this.run = null; this.activity = null;
+      this.run = null; this.activity = null; this.stopRequested = false;
       this.state.status = this.state.paused ? 'paused' : 'waiting';
       this.emit('working', false);
       const mins = Math.round((run.end - run.start) / MIN);
@@ -232,7 +339,7 @@ class Engine extends EventEmitter {
     }
   }
 
-  stop() { clearInterval(this.timer); clearInterval(this.ghTimer); store.save('state', this.state); }
+  stop() { clearInterval(this.timer); clearInterval(this.ghTimer); clearInterval(this.tunnelTimer); this.tunnel.stop(); store.save('state', this.state); }
 }
 
 module.exports = { Engine };

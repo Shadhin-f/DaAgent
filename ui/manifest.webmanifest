@@ -1,0 +1,16 @@
+{
+  "name": "DaAgent Remote",
+  "short_name": "DaAgent",
+  "description": "Remote control for your autonomous DaAgent studio",
+  "start_url": "/m",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#03050b",
+  "theme_color": "#03050b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "logo.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

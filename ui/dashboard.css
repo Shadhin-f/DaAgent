@@ -209,6 +209,22 @@ body { background: var(--bg); min-height: 100vh; overflow-x: hidden; }
 .foot { display: flex; gap: 22px; flex-wrap: wrap; padding: 8px 22px 18px; color: var(--dim); font: 500 12px var(--mono); }
 .foot .ok { color: var(--lime); } .foot .bad { color: var(--amber); }
 
+/* ---------- remote modal + approvals */
+.modal { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(2, 4, 10, .75); backdrop-filter: blur(6px); padding: 16px; }
+.modal-box { width: min(760px, 100%); }
+.rm-grid { display: grid; grid-template-columns: 280px 1fr; gap: 20px; align-items: start; }
+.rm-qr { aspect-ratio: 1; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: #e8fbff; color: #03050b; font: 600 13px var(--mono); box-shadow: 0 0 30px rgba(0, 229, 255, .35); }
+.rm-qr svg { width: 100%; height: 100%; display: block; }
+.rm-info p { margin: 0 0 10px; color: var(--text); font-size: 15px; line-height: 1.45; }
+.rm-info code { color: var(--lime); font: 600 13px var(--mono); }
+.rm-meta { font: 12px/1.7 var(--mono); color: var(--dim); margin: 12px 0; word-break: break-all; }
+.perm-toast { position: fixed; right: 22px; bottom: 22px; z-index: 30; width: min(420px, calc(100vw - 32px)); }
+.perm-card { border: 1px solid rgba(255, 43, 214, .6); border-radius: 14px; padding: 12px 14px; margin-top: 10px; background: rgba(14, 8, 24, .95); box-shadow: 0 0 30px rgba(255, 43, 214, .3); animation: rise .3s both; }
+.perm-card h4 { margin: 0 0 6px; font: 700 13px var(--display); letter-spacing: .1em; color: #fff; display: flex; justify-content: space-between; }
+.perm-card pre { margin: 0 0 10px; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, .5); font: 12px/1.4 var(--mono); white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; }
+.perm-card .pa { display: flex; gap: 6px; } .perm-card .pa .btn { flex: 1; }
+@media (max-width: 700px) { .rm-grid { grid-template-columns: 1fr; } }
+
 @media (max-width: 1180px) {
   .grid { grid-template-columns: 1fr 1fr; grid-template-areas: "flow flow" "window project" "progress models" "feed feed" "intel intel"; }
   .top { grid-template-columns: 1fr auto; } .status-wrap { grid-column: 1 / -1; order: 3; justify-content: flex-start; }

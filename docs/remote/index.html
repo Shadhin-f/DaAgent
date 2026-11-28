@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03050b">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>DaAgent Remote</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --bg: #03050b; --cyan: #00e5ff; --mag: #ff2bd6; --lime: #b6ff3b; --dim: #6b87a3; --red: #ff4d6d; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: #d6f4ff; font: 500 15px/1.5 system-ui, sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; box-sizing: border-box;
+    background: radial-gradient(500px 400px at 0 0, rgba(166,107,255,.18), transparent 60%), radial-gradient(500px 400px at 100% 100%, rgba(255,43,214,.12), transparent 60%), var(--bg); }
+  .orb { width: 120px; height: 120px; margin: 0 auto 22px; position: relative; }
+  .orb > * { position: absolute; inset: 0; border-radius: 50%; }
+  .r1 { border: 3px solid transparent; border-top-color: var(--cyan); border-right-color: var(--cyan); animation: spin 1.2s linear infinite; filter: drop-shadow(0 0 8px var(--cyan)); }
+  .r2 { inset: 16px; border: 2px dashed rgba(255,43,214,.8); animation: spin 2.4s linear infinite reverse; }
+  .core { inset: 40px; background: radial-gradient(circle, #fff 0 16%, var(--cyan) 45%, transparent 72%); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  h1 { font: 900 22px system-ui; letter-spacing: .35em; margin: 0 0 6px; background: linear-gradient(90deg, var(--cyan), var(--mag)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #msg { color: var(--dim); max-width: 320px; margin: 0 auto; }
+  button { margin-top: 18px; font: 700 12px system-ui; letter-spacing: .15em; color: var(--lime); background: rgba(182,255,59,.08); border: 1px solid rgba(182,255,59,.5); padding: 12px 20px; border-radius: 12px; }
+  .err { color: var(--red); }
+</style>
+</head>
+<body>
+<div>
+  <div class="orb"><div class="r1"></div><div class="r2"></div><div class="core"></div></div>
+  <h1>DAAGENT</h1>
+  <p id="msg">Locating your DaAgent…</p>
+  <button id="retry" hidden>RETRY</button>
+</div>
+<script>
+// Stable entry point for the DaAgent phone remote.
+// The pairing key lives only in this page's localStorage and in URL fragments (never sent to any server).
+// The current Cloudflare tunnel URL is discovered from DaAgent's ntfy beacon topic.
+const msg = (t, err) => { const m = document.getElementById('msg'); m.textContent = t; m.className = err ? 'err' : ''; };
+const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
+
+async function findUrl(beacon) {
+  const r = await fetch(`https://ntfy.sh/${encodeURIComponent(beacon)}/json?poll=1&since=12h`, { cache: 'no-store' });
+  const lines = (await r.text()).trim().split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } });
+  const urls = lines.filter(m => m && m.event === 'message' && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(m.message || '')).map(m => m.message);
+  return urls.at(-1) || null;
+}
+async function alive(url) {
+  try { await fetch(url + '/healthz', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) }); return true; } catch { return false; }
+}
+
+async function go() {
+  document.getElementById('retry').hidden = true;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('k')) { ls.set('k', h.get('k')); if (h.get('b')) ls.set('b', h.get('b')); if (h.get('n')) ls.set('n', h.get('n')); }
+  const route = h.get('go') || '';
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  const k = ls.get('k'), b = ls.get('b'), n = ls.get('n') || '';
+  if (!k || !b) return msg('Not paired yet. On your PC, open the DaAgent dashboard → 📱 Remote, and scan the QR code with this phone.', true);
+  msg('Locating your DaAgent…');
+  let url = null;
+  try { url = await findUrl(b); } catch { }
+  if (!url) url = ls.get('last');
+  if (!url || !(await alive(url))) {
+    document.getElementById('retry').hidden = false;
+    return msg('DaAgent is offline right now (PC asleep or off?). It will publish a new link as soon as it is back.', true);
+  }
+  ls.set('last', url);
+  msg('Connecting…');
+  location.replace(`${url}/m#k=${encodeURIComponent(k)}&n=${encodeURIComponent(n)}${route ? '&go=' + encodeURIComponent(route) : ''}`);
+}
+document.getElementById('retry').onclick = go;
+go();
+</script>
+</body>
+</html>

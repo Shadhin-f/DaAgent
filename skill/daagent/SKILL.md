@@ -27,7 +27,13 @@ curl -s $H http://127.0.0.1:7777/api/skip-project   # shelve the current project
 curl -s $H -H 'Content-Type: application/json' -d '{"text":"<idea>"}' http://127.0.0.1:7777/api/idea   # seed the idea inbox
 curl -s $H -H 'Content-Type: application/json' -d '{"workMinutes":30,"useBrowser":true}' http://127.0.0.1:7777/api/config
 curl -s $H http://127.0.0.1:7777/api/open-dashboard
+curl -s $H http://127.0.0.1:7777/api/abort                       # stop the running session now (work is committed)
+curl -s $H -H 'Content-Type: application/json' -d '{"text":"<instruction>"}' http://127.0.0.1:7777/api/directive   # steer the agents on the current project
+curl -s $H -H 'Content-Type: application/json' -d '{"id":"<permission id>","decision":"allow","always":false}' http://127.0.0.1:7777/api/permission
+curl -s $H -H 'Content-Type: application/json' -d '{"approvalMode":"remote"}' http://127.0.0.1:7777/api/config      # 'auto' | 'remote' (ask the owner)
 ```
+
+Pending approvals are listed in `/api/state` under `permissions`. Only approve or deny one when the user says so explicitly. The phone remote is at `<tunnel>/m` (`remote.url` in state), and the stable launcher is at `remote.launcher`.
 
 If the API is unreachable, start it: `cd "E:\AA Prog Files\DaAgent" && npm start` (desktop app with widget) or `npm run daemon` (headless).
 

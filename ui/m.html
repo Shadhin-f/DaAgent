@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03050b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>DaAgent Remote</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="logo.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="m.css">
+</head>
+<body>
+<div class="bg"></div>
+
+<!-- pairing -->
+<section id="pair" class="pair" hidden>
+  <img src="logo.svg" class="pair-logo" alt="">
+  <h1>DAAGENT<span>REMOTE</span></h1>
+  <p>On your PC, open the DaAgent dashboard and tap <b>📱 Remote</b>, then scan the QR code with this phone's camera.</p>
+  <form id="pairForm"><input id="pairKey" placeholder="…or paste the pairing key" autocomplete="off" spellcheck="false"><button class="btn primary">PAIR</button></form>
+  <div id="pairErr" class="err"></div>
+</section>
+
+<!-- app -->
+<div id="app" hidden>
+  <header class="hdr">
+    <img src="logo.svg" alt="" class="hdr-logo">
+    <div class="hdr-t"><b>DAAGENT</b><span id="hdrSub">connecting…</span></div>
+    <span id="conn" class="conn"></span>
+  </header>
+
+  <main>
+    <!-- HOME -->
+    <section class="view on" id="v-home">
+      <div class="hero" id="hero">
+        <div class="orb"><div class="r1"></div><div class="r2"></div><div class="r3"></div><div class="core"></div></div>
+        <div class="hero-st" id="heroSt">STANDBY</div>
+        <div class="hero-time" id="heroTime">--:--</div>
+        <div class="hero-sub" id="heroSub">—</div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="bRun">▶ RUN NOW</button>
+        <button class="btn" id="bPause">⏸ PAUSE</button>
+        <button class="btn danger" id="bAbort" hidden>⏹ STOP</button>
+      </div>
+      <div class="card" id="activityCard" hidden>
+        <div class="lbl">AGENT ACTIVE</div>
+        <div class="activity" id="activity"></div>
+      </div>
+      <div class="card" id="projCard">
+        <div class="lbl">CURRENT BUILD <a id="repo" class="link" hidden>GitHub ↗</a></div>
+        <div class="p-name" id="pName">No active project</div>
+        <div class="p-tag" id="pTag">The next session scouts trends and invents one.</div>
+        <div class="pbar"><i id="pBar"></i><span id="pPct"></span></div>
+        <div class="pipe" id="pipe"></div>
+      </div>
+      <div class="card">
+        <div class="lbl">5-HOUR WINDOW <span id="winTxt" class="dim"></span></div>
+        <div class="win"><div class="win-lh" id="winLh"></div><div class="win-el" id="winEl"></div><div id="winRuns"></div><div class="win-now" id="winNow"></div></div>
+        <div class="meters">
+          <div class="meter"><label>5H</label><div class="bar"><i id="m5"></i></div><b id="m5t">—</b></div>
+          <div class="meter"><label>7D</label><div class="bar"><i id="m7"></i></div><b id="m7t">—</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="lbl">MODEL MIX</div>
+        <div id="mix"></div>
+      </div>
+    </section>
+
+    <!-- APPROVALS -->
+    <section class="view" id="v-approve">
+      <div class="sec-h">Approvals <span class="chip" id="modeChip">AUTO</span></div>
+      <div id="perms"></div>
+      <div class="sec-h small">Always-allow rules</div>
+      <div id="rules" class="rules"></div>
+    </section>
+
+    <!-- FEED -->
+    <section class="view" id="v-feed">
+      <div class="filters" id="filters">
+        <button class="fchip on" data-f="all">ALL</button><button class="fchip" data-f="agent">AGENTS</button><button class="fchip" data-f="alert">ALERTS</button>
+      </div>
+      <div class="feed" id="feed"></div>
+    </section>
+
+    <!-- BUILD -->
+    <section class="view" id="v-build">
+      <div class="sec-h">Tasks <span class="dim" id="taskCount"></span></div>
+      <ul class="tasks" id="tasks"></ul>
+      <div class="sec-h small">Your directives</div>
+      <div id="dirs" class="list"></div>
+      <div class="sec-h small">Agent notes</div>
+      <div id="notes" class="list mono"></div>
+      <div class="sec-h">Shipped</div>
+      <div id="shipped" class="list"></div>
+      <div class="sec-h">Trend radar</div>
+      <div id="trends" class="list"></div>
+    </section>
+
+    <!-- CONTROL -->
+    <section class="view" id="v-control">
+      <div class="card">
+        <div class="lbl">TELL THE AGENTS</div>
+        <textarea id="dirIn" rows="3" maxlength="500" placeholder="e.g. Make it a CLI first, skip the web UI. Add Windows install docs."></textarea>
+        <button class="btn primary wide" id="dirSend">SEND DIRECTIVE</button>
+        <p class="hint">Directives go into every agent's memory for the current project. With no project running, they seed the next idea.</p>
+      </div>
+      <div class="card">
+        <div class="lbl">IDEA INBOX</div>
+        <div class="row"><input id="ideaIn" maxlength="300" placeholder="Seed an idea for a future project"><button class="btn" id="ideaSend">ADD</button></div>
+        <div id="inbox" class="list"></div>
+      </div>
+      <div class="card">
+        <div class="lbl">APPROVAL MODE</div>
+        <div class="seg" id="segMode"><button data-v="auto">AUTO <small>classifier</small></button><button data-v="remote">ASK ME <small>phone</small></button></div>
+        <div class="set"><span>Auto-deny after (min)</span><div class="step"><button data-step="permissionTimeoutMinutes" data-d="-5">−</button><b id="sTimeout">10</b><button data-step="permissionTimeoutMinutes" data-d="5">+</button></div></div>
+      </div>
+      <div class="card">
+        <div class="lbl">SCHEDULE</div>
+        <div class="set"><span>Work per window (min)</span><div class="step"><button data-step="workMinutes" data-d="-5">−</button><b id="sWork">30</b><button data-step="workMinutes" data-d="5">+</button></div></div>
+        <label class="set"><span>Start when Claude is idle</span><input type="checkbox" class="tog" data-k="startWhenIdle"></label>
+        <label class="set"><span>Wait while I'm using Claude</span><input type="checkbox" class="tog" data-k="deferWhileUserActive"></label>
+        <label class="set"><span>Logo via ChatGPT/Gemini</span><input type="checkbox" class="tog" data-k="useBrowser"></label>
+        <label class="set"><span>PC desktop notifications</span><input type="checkbox" class="tog" data-k="notify"></label>
+        <label class="set"><span>Phone push (ntfy)</span><input type="checkbox" class="tog" data-k="ntfy"></label>
+      </div>
+      <div class="card">
+        <div class="lbl">PHONE PUSH</div>
+        <p class="hint">Install the free <b>ntfy</b> app, then tap below to subscribe to your private DaAgent topic.</p>
+        <a class="btn wide" id="ntfyLink" href="#">SUBSCRIBE IN NTFY</a>
+        <div class="mono dim center" id="ntfyTopic"></div>
+      </div>
+      <div class="card">
+        <div class="lbl">PROJECT</div>
+        <button class="btn danger wide" id="bSkip">SHELVE CURRENT PROJECT</button>
+        <button class="btn ghost wide" id="bUnpair">UNPAIR THIS PHONE</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="nav">
+    <button data-v="home" class="on"><i>◉</i>Home</button>
+    <button data-v="approve"><i>🔐</i>Approve<em id="badge" hidden>0</em></button>
+    <button data-v="feed"><i>≋</i>Feed</button>
+    <button data-v="build"><i>⚙</i>Build</button>
+    <button data-v="control"><i>⌘</i>Control</button>
+  </nav>
+</div>
+<div id="toast" class="toast"></div>
+<script src="m.js"></script>
+</body>
+</html>

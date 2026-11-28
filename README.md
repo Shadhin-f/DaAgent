@@ -44,6 +44,21 @@ Put your changes in `config.local.json`. It overrides the defaults in [`src/conf
 ```
 `permissionMode: "auto"` lets Claude Code's safety classifier approve or deny each worker's actions. Workers run inside `workspace/<project>` and never push to git themselves. DaAgent does the pushing.
 
+## 📱 Phone remote (control it from anywhere)
+DaAgent starts a **Cloudflare quick tunnel** (`cloudflared`, no account needed) and serves a mobile remote app at `/m`.
+1. On the PC dashboard click **📱 REMOTE** and scan the QR code. It pairs your phone and opens the **launcher** (`https://shadhin-f.github.io/DaAgent/remote/`). Add the launcher to your home screen.
+2. The tunnel link changes each time DaAgent restarts. The launcher finds the current one through a private ntfy "beacon" topic, so your home-screen icon keeps working.
+3. Install the **ntfy** app and subscribe to your private topic (shown in the dashboard and in the remote's Control tab). You get push notifications for approvals, finished projects, sessions and trends.
+
+What you can do from the phone:
+* **Home**: live status orb, countdown, Run now / Pause / **Stop**, the current build and its pipeline, the 5-hour window bar, 5h and 7-day usage, model mix
+* **Approve**: with **Approval mode: Ask me**, any agent action outside the safe set (reads, edits in the project, `npm`/`node`/`git status`…) waits for **Allow / Always / Deny**. If you don't answer in time (10 min by default) it's denied automatically. "Always" adds a rule per command, such as `Bash:python`
+* **Feed**: live agent activity, filterable
+* **Build**: tasks, your directives, agent notes, shipped projects, Trend Radar
+* **Control**: **Tell the agents** (directives that go to the top of every worker's memory), the idea inbox, approval mode, schedule settings, push setup, shelve the project, unpair
+
+Security: anything that arrives through the tunnel must present the 256-bit pairing key, sent as an HttpOnly, Secure, SameSite=Strict cookie. The key only travels in URL fragments, which never reach a server. Pairing attempts are rate-limited. The pairing QR and key rotation only work on the PC. The permission bridge (`src/permission-mcp.js`) is local-only and uses a per-boot secret. ntfy only sees notification text and the tunnel URL. *Note:* the launcher keeps the key in `localStorage` on `shadhin-f.github.io`, so don't host untrusted pages under that GitHub Pages domain. Rotate the key from the dashboard at any time.
+
 ## UI
 * **Dashboard**: animated flow chart of the agents, the 5-hour window ring (time elapsed, last-hour zone, DaAgent runs), a progress chart, model mix, live agent feed, Trend Radar, shipped projects, an Idea Inbox where you can suggest the next project, and alerts.
 * **Widget**: an always-on-top orb that spins faster while it works and changes color with the model in use (violet = Opus, cyan = Sonnet, lime = Haiku). Drag it anywhere. Double-click to open the dashboard.

@@ -1,7 +1,29 @@
 // Runs one headless Claude Code call (`claude -p`) and streams its activity to the engine.
 // Uses your Claude subscription through the official CLI — no API key needed.
 const { spawn, execFile } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const config = require('./config');
+
+// Resolve the CLI explicitly so DaAgent works even when started without your shell PATH (autostart).
+const CLAUDE_BIN = [path.join(os.homedir(), '.local', 'bin', 'claude.exe'), path.join(os.homedir(), '.local', 'bin', 'claude')].find(p => fs.existsSync(p)) || 'claude';
+const active = new Set();
+function killAll() { for (const c of active) killTree(c.pid); }
+
+// 'remote' approval mode: these run without asking; everything else is sent to you for Allow/Deny.
+const SAFE_TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'TodoWrite', 'WebSearch', 'WebFetch',
+  'Bash(npm install *)', 'Bash(npm test *)', 'Bash(npm run *)', 'Bash(npm test)', 'Bash(npx tsc *)', 'Bash(npx vitest *)', 'Bash(node *)',
+  'Bash(ls *)', 'Bash(mkdir *)', 'Bash(git status *)', 'Bash(git diff *)', 'Bash(python -m pytest *)', 'Bash(pip install *)'];
+
+function approvalArgs(cfg, o) {
+  if (cfg.approvalMode !== 'remote' || o.tools === 'none' || o.tools === 'web') return ['--strict-mcp-config', '--permission-mode', cfg.permissionMode];
+  const remote = require('./remote');
+  const mcp = { mcpServers: { daagent: { command: process.execPath, args: [path.join(__dirname, 'permission-mcp.js')],
+    env: { ELECTRON_RUN_AS_NODE: '1', DAAGENT_PORT: String(cfg.port), DAAGENT_INTERNAL_KEY: remote.INTERNAL_KEY, DAAGENT_LABEL: (o.label || '').slice(0, 120), DAAGENT_MODEL: o.model } } } };
+  return ['--strict-mcp-config', '--mcp-config', JSON.stringify(mcp), '--permission-prompt-tool', 'mcp__daagent__approve',
+    '--permission-mode', 'default', '--allowedTools', SAFE_TOOLS.join(',')];
+}
 
 const TOOLSETS = {
   none: '',
@@ -50,8 +72,8 @@ function runClaude(o) {
   const cfg = config.get();
   const args = ['-p', '--model', cfg.models[o.model] || o.model,
     '--output-format', 'stream-json', '--verbose',
-    '--strict-mcp-config', '--disable-slash-commands', '--exclude-dynamic-system-prompt-sections',
-    '--permission-mode', cfg.permissionMode,
+    '--disable-slash-commands', '--exclude-dynamic-system-prompt-sections',
+    ...approvalArgs(cfg, o),
     '--tools', TOOLSETS[o.tools || 'none'] ?? o.tools];
   if (o.schema) args.push('--json-schema', JSON.stringify(o.schema));
   if (o.system) args.push('--append-system-prompt', o.system);
@@ -61,7 +83,9 @@ function runClaude(o) {
   const emit = o.onEvent || (() => { });
   return new Promise((resolve) => {
     const started = Date.now();
-    const child = spawn('claude', args, { cwd: o.cwd, windowsHide: true, env: { ...process.env, DAAGENT: '1' } });
+    const child = spawn(CLAUDE_BIN, args, { cwd: o.cwd, windowsHide: true, env: { ...process.env, DAAGENT: '1' } });
+    active.add(child);
+    child.on('close', () => active.delete(child));
     let buf = '', stderr = '', result = null, timedOut = false, limits = null;
     const timer = o.timeoutMs ? setTimeout(() => { timedOut = true; emit({ kind: 'warn', text: `${o.label || o.model} hit its time budget — stopping` }); killTree(child.pid); }, o.timeoutMs) : null;
 
@@ -126,4 +150,4 @@ function tryJson(t) {
   try { return JSON.parse(t.slice(s, e + 1)); } catch { return null; }
 }
 
-module.exports = { runClaude, tierOf, killTree, TOOLSETS };
+module.exports = { runClaude, tierOf, killTree, killAll, TOOLSETS, SAFE_TOOLS, CLAUDE_BIN };

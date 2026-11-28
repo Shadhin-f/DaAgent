@@ -74,7 +74,9 @@ class Pipeline {
   context(p) {
     const i = p.idea || {}, pl = p.plan || {};
     const done = p.tasks.filter(t => t.status === 'done').map(t => t.title);
+    const dir = (p.directives || []).slice(-6);
     return [
+      dir.length ? `OWNER DIRECTIVES (highest priority — follow these over the plan):\n${dir.map(d => '  ! ' + d.text).join('\n')}` : '',
       `# ${i.name || p.name} — ${i.tagline || ''}`,
       i.pitch ? `Pitch: ${i.pitch}` : '',
       i.stack ? `Stack: ${i.stack}` : '',
@@ -83,7 +85,7 @@ class Pipeline {
       pl.run_command ? `Run: ${pl.run_command} | Test: ${pl.test_command}` : '',
       done.length ? `Done: ${done.join('; ')}` : '',
       p.notes.length ? `Recent log:\n${p.notes.slice(-8).map(n => '  ' + n).join('\n')}` : ''
-    ].filter(Boolean).join('\n').slice(0, 3200);
+    ].filter(Boolean).join('\n').slice(0, 3800);
   }
   writeContext(p) { if (p.slug) try { fs.writeFileSync(path.join(CTX_DIR, p.slug + '.md'), this.context(p)); } catch { } }
 
@@ -103,6 +105,7 @@ class Pipeline {
     if (p) p.cost = (p.cost || 0) + res.cost;
     run.calls = (run.calls || 0) + 1;
     if (res.limited) throw new LimitError(res.limits);
+    if (!res.ok && this.engine.stopRequested && !this.engine.state.paused) throw new BudgetStop(); // aborted: don't count as a failed attempt
     if (!res.ok) this.log(`${opts.label} ${res.timedOut ? 'stopped at budget' : 'failed'}: ${res.error || ''}`.slice(0, 300), 'warn');
     else if (res.summary) this.log(res.summary, 'result', { model: opts.model });
     return res;

@@ -29,9 +29,31 @@
     <div class="clock" id="clock">--:--:--</div>
     <button id="btnRun" class="btn primary" title="Start a 30-minute work session now">▶ RUN NOW</button>
     <button id="btnPause" class="btn" title="Pause / resume autonomous mode">⏸ PAUSE</button>
+    <button id="btnRemote" class="btn" title="Pair your phone as a remote control">📱 REMOTE</button>
     <button id="btnWidget" class="btn ghost" title="Show / hide the always-on-top widget">⧉</button>
   </div>
 </header>
+
+<div id="remoteModal" class="modal" hidden>
+  <div class="modal-box panel">
+    <div class="ph"><h2>Phone Remote</h2><button class="btn ghost" id="rmClose">✕</button></div>
+    <div class="rm-grid">
+      <div id="rmQr" class="rm-qr">Starting tunnel…</div>
+      <div class="rm-info">
+        <p><b>1.</b> Scan this QR code with your phone's camera. It pairs your phone and opens the remote.</p>
+        <p><b>2.</b> Add it to your home screen. The launcher link always finds DaAgent, even after the tunnel link changes.</p>
+        <p><b>3.</b> Install the <b>ntfy</b> app and subscribe to <code id="rmTopic">—</code> to get push alerts for approvals and finished projects.</p>
+        <div class="rm-meta">
+          <div>Tunnel: <span id="rmUrl">—</span></div>
+          <div>Launcher: <span id="rmLauncher">—</span></div>
+          <div>Status: <span id="rmStatus">—</span></div>
+        </div>
+        <button class="btn" id="rmRotate" title="Invalidates the current key; every phone must scan again">↻ NEW PAIRING KEY</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="permToast" class="perm-toast" hidden></div>
 
 <main class="grid">
   <section class="panel flow">

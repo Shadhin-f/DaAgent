@@ -35,7 +35,18 @@ const DEFAULTS = {
   build: { maxTasks: 8, maxAttemptsPerTask: 3, reviewRounds: 1, verifyTimeoutMinutes: 5 },
   assets: { useBrowser: true, targets: ['ChatGPT (chatgpt.com)', 'Gemini (gemini.google.com)'] },
   autostart: true,
-  notify: true
+  notify: true,
+  // 'auto'  = Claude Code's safety classifier approves/denies agent actions on its own
+  // 'remote'= safe actions auto-allowed, everything else is sent to you (phone/dashboard) to Allow / Deny
+  approvalMode: 'auto',
+  remote: {
+    enabled: true,            // run a Cloudflare quick tunnel so your phone can reach DaAgent from anywhere
+    ntfy: true,               // phone push via ntfy.sh (random secret topic)
+    useLauncher: true,        // stable home-screen link on GitHub Pages that finds the current tunnel URL
+    launcherUrl: '',          // override; default https://<owner>.github.io/DaAgent/remote/
+    permissionTimeoutMinutes: 10,
+    cloudflared: 'C:\\Program Files (x86)\\cloudflared\\cloudflared.exe'
+  }
 };
 
 function deepMerge(a, b) {
@@ -50,6 +61,7 @@ function load() {
   let local = {};
   try { local = JSON.parse(fs.readFileSync(LOCAL, 'utf8')); } catch { /* none yet */ }
   cached = deepMerge(DEFAULTS, local);
+  if (process.env.DAAGENT_PORT) cached.port = +process.env.DAAGENT_PORT;   // used by tests / second instances
   return cached;
 }
 function get() { return cached || load(); }
@@ -62,4 +74,4 @@ function update(patch) {
 }
 
 module.exports = { ROOT, DEFAULTS, get, load, update,
-  DATA: path.join(ROOT, 'data'), WORKSPACE: path.join(ROOT, 'workspace') };
+  DATA: process.env.DAAGENT_DATA || path.join(ROOT, 'data'), WORKSPACE: path.join(ROOT, 'workspace') };

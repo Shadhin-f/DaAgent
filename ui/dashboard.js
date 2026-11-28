@@ -35,7 +35,7 @@ function render() {
   $('#decision').textContent = S.run ? `${S.run.reason}` : (S.decision?.reason || '—');
   $('#btnRun').disabled = !!S.run;
   $('#btnPause').textContent = S.paused ? '▶ RESUME' : '⏸ PAUSE';
-  renderFlow(); renderWindow(); renderProject(); renderChart(); renderModels(); renderIntel(); renderFoot();
+  renderFlow(); renderWindow(); renderProject(); renderChart(); renderModels(); renderIntel(); renderFoot(); renderPerms();
   const a = S.activity;
   $('#actHint').innerHTML = a ? `<span class="chip m-${a.model}"><i></i>${a.model} · ${esc(a.label).slice(0, 48)}</span>` : (S.run ? 'between steps' : 'idle');
   document.querySelectorAll('.lane').forEach(l => l.classList.toggle('live', !!a && l.classList.contains('m-' + a.model)));
@@ -233,7 +233,8 @@ function renderIntel() {
 function renderFoot() {
   const g = S.github;
   $('#ghStatus').innerHTML = !g ? 'GitHub: checking…' : g.ready ? `<span class="ok">● GitHub: ${esc(g.login)}${g.matches ? '' : ' (≠ ' + esc(S.config.owner) + ')'}</span>` : `<span class="bad">● GitHub: ${esc(g.reason)}</span>`;
-  $('#permMode').textContent = `permission mode: ${S.config.permissionMode}`;
+  $('#permMode').textContent = `approvals: ${S.config.approvalMode === 'remote' ? 'ask me (phone)' : 'auto classifier'}`;
+  $('#btnRemote').textContent = S.remote?.url ? (S.remote.paired ? '📱 REMOTE ●' : '📱 REMOTE') : '📱 …';
   $('#browserMode').textContent = `browser assets: ${S.config.useBrowser ? 'on' : 'off'}`;
 }
 
@@ -249,6 +250,29 @@ function addLog(e) {
   while (box.children.length > 400) box.firstChild.remove();
   if (stick) box.scrollTop = box.scrollHeight;
 }
+
+// ---------- phone remote pairing
+async function openRemote() {
+  $('#remoteModal').hidden = false;
+  const r = await fetch('/api/remote/info').then(x => x.json()).catch(() => null);
+  if (!r) return;
+  $('#rmQr').innerHTML = r.qr || `<div style="padding:20px">${r.status === 'connecting' || r.status === 'reconnecting' ? 'Opening Cloudflare tunnel…' : 'Tunnel ' + esc(r.status)}</div>`;
+  $('#rmTopic').textContent = r.ntfyTopic; $('#rmUrl').textContent = r.url || '—'; $('#rmLauncher').textContent = r.launcher;
+  $('#rmStatus').textContent = `${r.status}${r.paired ? ' · phone paired ✓' : ' · not paired yet'}`;
+  if (!r.qr && !$('#remoteModal').hidden) setTimeout(openRemote, 3000);
+}
+$('#btnRemote').onclick = openRemote;
+$('#rmClose').onclick = () => { $('#remoteModal').hidden = true; };
+$('#rmRotate').onclick = async () => { if (confirm('Create a new pairing key? Paired phones will need to scan again.')) { await post('/api/remote/rotate'); openRemote(); } };
+
+// approvals also pop up on the PC
+function renderPerms() {
+  const ps = S.permissions || [];
+  const box = $('#permToast'); box.hidden = !ps.length;
+  box.innerHTML = ps.map(p => `<div class="perm-card" data-id="${p.id}"><h4>🔐 ${esc(p.tool)} <span class="hint">${esc(p.model || '')}</span></h4><pre>${esc(p.summary)}</pre>
+    <div class="pa"><button class="btn primary" data-act="allow">ALLOW</button><button class="btn" data-act="always">ALWAYS</button><button class="btn" data-act="deny" style="color:var(--red)">DENY</button></div></div>`).join('');
+}
+$('#permToast').onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b) return; post('/api/permission', { id: b.closest('.perm-card').dataset.id, decision: b.dataset.act === 'deny' ? 'deny' : 'allow', always: b.dataset.act === 'always' }); };
 
 // ---------- controls
 $('#btnRun').onclick = () => post('/api/run-now');
