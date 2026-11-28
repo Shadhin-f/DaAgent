@@ -1,4 +1,5 @@
 body { background: var(--bg); min-height: 100vh; overflow-x: hidden; }
+[hidden] { display: none !important; }
 
 /* ---------- ambient background */
 .bg-grid {

@@ -262,7 +262,10 @@ async function openRemote() {
   if (!r.qr && !$('#remoteModal').hidden) setTimeout(openRemote, 3000);
 }
 $('#btnRemote').onclick = openRemote;
-$('#rmClose').onclick = () => { $('#remoteModal').hidden = true; };
+const closeRemote = () => { $('#remoteModal').hidden = true; };
+$('#rmClose').onclick = closeRemote;
+$('#remoteModal').onclick = (e) => { if (e.target.id === 'remoteModal') closeRemote(); };   // click outside
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeRemote(); });
 $('#rmRotate').onclick = async () => { if (confirm('Create a new pairing key? Paired phones will need to scan again.')) { await post('/api/remote/rotate'); openRemote(); } };
 
 // approvals also pop up on the PC
