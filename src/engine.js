@@ -46,7 +46,20 @@ class Engine extends EventEmitter {
     if (ev.kind === 'tool' || ev.kind === 'text' || ev.kind === 'warn') this.log(ev.text, ev.kind === 'warn' ? 'warn' : ev.kind, { model: ev.model });
   }
   setActivity(a) { this.activity = a; this.broadcast(); }
-  setLimits(l) { this.state.limits = l; this.save(); this.broadcast(); }
+  setLimits(l) {
+    this.state.limits = l;
+    // the run's deadline may have been based on the transcript *estimate*; re-anchor it on the real reset time
+    const r = this.run;
+    if (r && l.fiveHourResetsAt > Date.now()) {
+      const cfg = config.get();
+      const want = Math.min(r.start + cfg.schedule.workMinutes * MIN, l.fiveHourResetsAt - 2 * MIN);
+      if (Math.abs(want - r.deadline) > MIN) {
+        r.deadline = want; r.hardDeadline = want + cfg.schedule.graceMinutes * MIN;
+        this.log(`Session budget re-synced to real window: until ${new Date(want).toLocaleTimeString()}`, 'info');
+      }
+    }
+    this.save(); this.broadcast();
+  }
   addUsage(u = {}, cost = 0) {
     for (const [tier, v] of Object.entries(u)) {
       const t = this.state.usage[tier] || (this.state.usage[tier] = { input: 0, output: 0, cache: 0, cost: 0, calls: 0 });
@@ -145,7 +158,8 @@ class Engine extends EventEmitter {
     if (this.run) return false;
     const cfg = config.get();
     this.state.paused = false;
-    const end = this.window?.end && this.window.end > Date.now() + 5 * MIN ? this.window.end - 2 * MIN : Infinity;
+    const L = this.state.limits;
+    const end = L?.fiveHourResetsAt > Date.now() + 5 * MIN ? L.fiveHourResetsAt - 2 * MIN : Infinity; // only trust the authoritative reset
     this.startRun('Manual start', Math.min(Date.now() + cfg.schedule.workMinutes * MIN, end), 'manual');
     return true;
   }
