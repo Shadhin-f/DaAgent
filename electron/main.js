@@ -100,6 +100,19 @@ app.whenReady().then(() => {
     if (!on && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
   });
 
+  // marketing social cards: render SVG -> PNG offscreen
+  engine.renderPng = (svg, out, width, height) => new Promise((resolve) => {
+    const win = new BrowserWindow({ show: false, width, height, useContentSize: true, webPreferences: { offscreen: true, javascript: false } });
+    const done = (ok) => { clearTimeout(t); if (!win.isDestroyed()) win.destroy(); resolve(ok); };
+    const t = setTimeout(() => done(false), 15000);
+    win.webContents.on('did-finish-load', () => setTimeout(async () => {
+      try { const img = await win.webContents.capturePage(); const png = img.resize({ width, height }).toPNG(); if (png.length > 1000) { fs.writeFileSync(out, png); return done(true); } } catch { }
+      done(false);
+    }, 400));
+    const html = `<html><head><meta charset="utf-8"></head><body style="margin:0;overflow:hidden;background:#05070f">${svg}</body></html>`;
+    win.loadURL('data:text/html;base64,' + Buffer.from(html).toString('base64'));
+  });
+
   startServer(engine, { openDashboard, openUrl, toggleWidget });
   engine.start();
   if (config.get().autostart) setAutostart(true);

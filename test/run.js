@@ -184,6 +184,46 @@ console.log('approvals');
     e.addDirective('Make it a CLI first');
     assert.match(e.pipeline.context(e.state.current), /^OWNER DIRECTIVES[\s\S]*Make it a CLI first/);
   });
+  console.log('marketing');
+  const { decideMarketing, canPost, socialCard } = require('../src/marketing');
+  const mcfg = structuredClone(DEFAULTS);
+  const at = (h, m = 0) => new Date(2026, 10, 29, h, m).getTime();     // local time
+  const reg = [{ id: 'a', name: 'Skillproof', repoUrl: 'https://github.com/x/skillproof', status: 'shipped' }];
+  const empty = () => ({ campaigns: {}, posts: [], sessions: [] });
+  t('daily hour starts at the configured local time, once a day', () => {
+    assert.equal(decideMarketing({ now: at(19), cfg: mcfg, ms: empty(), registry: reg }).action, 'wait');
+    const d = decideMarketing({ now: at(20, 5), cfg: mcfg, ms: empty(), registry: reg });
+    assert.equal(d.action, 'run'); assert.equal(d.kind, 'daily'); assert.equal(d.deadline, at(20, 5) + 60 * MIN);
+    const ms = empty(); ms.sessions.push({ kind: 'daily', start: at(20, 5) });
+    assert.equal(decideMarketing({ now: at(22), cfg: mcfg, ms, registry: reg }).action, 'wait');
+  });
+  t('nothing shipped / disabled / build running / quota -> no marketing', () => {
+    assert.match(decideMarketing({ now: at(21), cfg: mcfg, ms: empty(), registry: [] }).reason, /Nothing shipped/);
+    const off = structuredClone(mcfg); off.marketing.enabled = false;
+    assert.equal(decideMarketing({ now: at(21), cfg: off, ms: empty(), registry: reg }).action, 'wait');
+    assert.equal(decideMarketing({ now: at(21), cfg: mcfg, ms: empty(), registry: reg, busy: true }).action, 'wait');
+    assert.equal(decideMarketing({ now: at(21), cfg: mcfg, ms: empty(), registry: reg, limits: { fiveHour: .95, fiveHourResetsAt: at(23) } }).action, 'wait');
+  });
+  t('approved posts are published soon, within per-platform daily limits', () => {
+    const ms = empty(); ms.sessions.push({ kind: 'daily', start: at(9) });
+    ms.posts.push({ id: '1', platform: 'reddit', kind: 'post', status: 'approved' });
+    assert.equal(decideMarketing({ now: at(10), cfg: mcfg, ms, registry: reg }).kind, 'publish');
+    ms.posts.push({ id: '0', platform: 'reddit', kind: 'post', status: 'posted', postedAt: at(9, 30) });
+    assert.ok(!canPost(ms, mcfg, ms.posts[0], at(10)), 'reddit limit is 1/day');
+    assert.equal(decideMarketing({ now: at(10), cfg: mcfg, ms, registry: reg }).action, 'wait');
+    assert.ok(canPost(ms, mcfg, ms.posts[0], at(10) + 24 * H), 'next day allowed again');
+  });
+  t('drafts are never published without approval; edits are kept', () => {
+    const m = e.marketer;
+    m.ms.posts.push({ id: 'd1', projectId: 'a', project: 'Skillproof', kind: 'post', platform: 'x', target: '#buildinpublic', title: '', body: 'hello', status: 'draft', createdAt: Date.now() });
+    assert.equal(decideMarketing({ now: at(10), cfg: mcfg, ms: { ...m.ms, sessions: [{ kind: 'daily', start: at(9) }] }, registry: reg }).action, 'wait');
+    assert.ok(m.approve('d1', { body: 'edited text' }));
+    const p = m.ms.posts.find(x => x.id === 'd1'); assert.equal(p.status, 'approved'); assert.equal(p.body, 'edited text');
+    assert.ok(!m.approve('d1'), 'cannot approve twice');
+    assert.ok(m.skip('d1')); assert.equal(p.status, 'skipped');
+  });
+  t('social card escapes text', () => { const s = socialCard({ name: '<b>', tagline: 'a & b', repoUrl: 'https://github.com/x/y' }); assert.ok(s.includes('&lt;b&gt;') && s.includes('a &amp; b')); });
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(err => { console.log('  ✗ approvals crashed', err); process.exit(1); });

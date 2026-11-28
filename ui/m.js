@@ -94,12 +94,14 @@ function render(prev) {
   $('#hero').className = 'hero ' + (st === 'working' ? 'working' : S.paused ? 'paused' : '');
   $('#hero').style.setProperty('--mc', color);
   document.querySelector('.orb').style.setProperty('--mc', color);
-  $('#heroSt').textContent = { working: 'WORKING', waiting: 'STANDBY', paused: 'PAUSED', idle: 'IDLE' }[st] || st.toUpperCase();
-  $('#heroSub').textContent = S.run ? S.run.reason : (S.decision?.reason || '');
+  const mr = S.marketing?.run;
+  $('#heroSt').textContent = { working: 'WORKING', waiting: 'STANDBY', paused: 'PAUSED', idle: 'IDLE', marketing: 'MARKETING' }[st] || st.toUpperCase();
+  $('#heroSub').textContent = S.run ? S.run.reason : mr ? '📣 ' + (mr.reason || 'marketing') : (S.decision?.reason || '');
   $('#hdrSub').textContent = S.project ? `${S.project.name} · ${S.project.phase} ${S.project.progress}%` : (S.decision?.reason || '');
-  $('#bRun').disabled = !!S.run;
+  $('#bRun').disabled = !!(S.run || mr);
   $('#bPause').textContent = S.paused ? '▶ RESUME' : '⏸ PAUSE';
-  $('#bAbort').hidden = !S.run;
+  $('#bAbort').hidden = !(S.run || mr);
+  const nd = promo.count(); $('#mkBadge').hidden = !nd; $('#mkBadge').textContent = nd;
   $('#activityCard').hidden = !a;
   if (a) $('#activity').innerHTML = `<span class="chip m-${a.model}"><i></i>${a.model}</span> ${esc(a.label)}`;
 
@@ -133,7 +135,7 @@ function render(prev) {
   const u = S.usage || {}, tot = ['opus', 'sonnet', 'haiku'].reduce((s, t) => s + (u[t]?.cost || 0), 0);
   $('#mix').innerHTML = ['opus', 'sonnet', 'haiku'].map(t => `<div class="mixrow m-${t}"><span>${t.toUpperCase()}</span><div class="bar"><i style="width:${tot ? (u[t]?.cost || 0) / tot * 100 : 0}%"></i></div><b>${u[t]?.calls || 0} · ${k(u[t]?.output)}</b></div>`).join('');
 
-  renderApprovals(prev); renderBuild(); renderControl(); tick();
+  renderApprovals(prev); renderBuild(); renderControl(); promo.update(S); tick();
 }
 
 function renderApprovals(prev) {
@@ -176,6 +178,7 @@ function renderBuild() {
 }
 
 const slotEd = SlotEditor($('#slotEditor'), { post, toast });
+const promo = PromotePanel($('#promote'), { post, toast });
 function renderControl() {
   const c = S.config;
   slotEd.update(S);
@@ -200,7 +203,8 @@ $('#filters').onclick = (e) => { const b = e.target.closest('.fchip'); if (!b) r
 function tick() {
   if (!S) return;
   const now = Date.now();
-  $('#heroTime').textContent = S.run ? fmt(S.run.deadline - now) : S.paused ? '— —' : fmt(S.decision?.nextAt ? S.decision.nextAt - now : null);
+  const mr = S.marketing?.run;
+  $('#heroTime').textContent = S.run ? fmt(S.run.deadline - now) : mr ? fmt(mr.deadline - now) : S.paused ? '— —' : fmt(S.decision?.nextAt ? S.decision.nextAt - now : null);
   document.querySelectorAll('[data-exp]').forEach(el => el.textContent = 'auto-deny ' + fmt(+el.dataset.exp - now));
 }
 setInterval(tick, 1000);

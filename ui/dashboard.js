@@ -31,9 +31,12 @@ function setStatus(cls, text) { $('#status').className = 'status s-' + cls; $('#
 function render() {
   if (!S) return;
   const st = S.status;
-  setStatus(st, { working: 'WORKING', waiting: 'STANDBY', paused: 'PAUSED', idle: 'IDLE' }[st] || st.toUpperCase());
-  $('#decision').textContent = S.run ? `${S.run.reason}` : (S.decision?.reason || '—');
-  $('#btnRun').disabled = !!S.run;
+  const mr = S.marketing?.run;
+  setStatus(st === 'marketing' ? 'working' : st, { working: 'WORKING', waiting: 'STANDBY', paused: 'PAUSED', idle: 'IDLE', marketing: 'MARKETING' }[st] || st.toUpperCase());
+  $('#decision').textContent = S.run ? `${S.run.reason}` : mr ? `📣 Marketing: ${mr.reason || ''}` : (S.decision?.reason || '—');
+  $('#btnRun').disabled = !!(S.run || mr);
+  promo.update(S);
+  const nd = promo.count(); $('#mkBadge').hidden = !nd; $('#mkBadge').textContent = nd;
   $('#btnPause').textContent = S.paused ? '▶ RESUME' : '⏸ PAUSE';
   $('#lgZone').textContent = S.config.scheduleMode === 'custom' ? 'your work slots' : 'last hour zone';
   slotEd.update(S);
@@ -265,6 +268,7 @@ async function openRemote() {
 }
 $('#btnRemote').onclick = openRemote;
 const slotEd = SlotEditor($('#slotEditor'), { post });
+const promo = PromotePanel($('#promote'), { post });
 $('#btnSched').onclick = () => { $('#schedModal').hidden = false; };
 $('#schedClose').onclick = () => { $('#schedModal').hidden = true; };
 $('#schedModal').onclick = (e) => { if (e.target.id === 'schedModal') $('#schedModal').hidden = true; };

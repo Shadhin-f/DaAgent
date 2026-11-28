@@ -36,6 +36,19 @@ const DEFAULTS = {
   research: { cacheHours: 12 },
   build: { maxTasks: 8, maxAttemptsPerTask: 3, reviewRounds: 1, verifyTimeoutMinutes: 5 },
   assets: { useBrowser: true, targets: ['ChatGPT (chatgpt.com)', 'Gemini (gemini.google.com)'] },
+  // Marketing extension: researches audiences for shipped projects, drafts native posts, and publishes ONLY the ones you approve
+  marketing: {
+    enabled: true,
+    startHour: 20, startMinute: 0,   // daily marketing hour starts at this local time (runs later that day if the PC was off)
+    minutes: 60,
+    postWhenApproved: true,          // publish approved posts soon after you approve them (when DaAgent is not building)
+    maxPostsPerDay: 4, maxRepliesPerDay: 6,
+    perPlatformPerDay: { reddit: 1, x: 2, hackernews: 1, devto: 1, hashnode: 1, producthunt: 1, github: 2, linkedin: 1, mastodon: 2, bluesky: 2, indiehackers: 1, lobsters: 1, forum: 1, other: 1 },
+    platforms: ['reddit', 'x', 'hackernews', 'devto', 'github', 'linkedin', 'mastodon', 'bluesky', 'indiehackers', 'producthunt', 'forum'],
+    draftsPerSession: 5,
+    researchDays: 14,
+    voice: 'friendly, direct indie developer; plain words, concrete examples, light humour ok, no hype, no emoji spam'
+  },
   autostart: true,
   notify: true,
   // 'auto'  = Claude Code's safety classifier approves/denies agent actions on its own

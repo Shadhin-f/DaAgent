@@ -47,6 +47,20 @@ Put your changes in `config.local.json`. It overrides the defaults in [`src/conf
 ```
 `permissionMode: "auto"` lets Claude Code's safety classifier approve or deny each worker's actions. Workers run inside `workspace/<project>` and never push to git themselves. DaAgent does the pushing.
 
+## 📣 Marketing extension
+Once a project is shipped, DaAgent also helps it find an audience. **Nothing is ever published without your approval.**
+
+* **Daily marketing hour** (20:00 by default, 60 min, changeable in the Promote tab). If the PC was off at that time, it runs later that day. It never runs during a build session, and it respects the same quota caps and "you're using Claude" deferral.
+* **Market research** (Sonnet + web): positioning, who the project is for, competitors, and 8–14 concrete channels (subreddits, Show HN, X topics, dev.to/Hashnode tags, awesome-lists, Mastodon/Bluesky, Indie Hackers, forums…). For each channel it records the community's **self-promotion rules**, and channels that don't allow self-promotion are dropped. Research is refreshed every 14 days.
+* **Launch posts** (Opus): native drafts for the best unused channels, written in your first-person voice as the maker. Reddit "I made…" posts, X threads, Show HN with a first comment, dev.to articles, awesome-list PRs and more. It never invents users, numbers or testimonials, and there's one post per community.
+* **Social card**: a 1200×630 PNG is rendered automatically and attached where images help.
+* **Approve on your phone or PC**: the **📣 Promote** tab lists every draft. Edit the title and text, then **Approve & publish** or **Skip**. You get an ntfy push when new drafts are ready.
+* **Publishing**: approved posts are published from your logged-in browser through Claude in Chrome, within daily limits (4 posts/day overall, and for example 1 per day on Reddit). Before posting, the agent re-checks the community's rules. If it hits a login, CAPTCHA, rule block or anything unexpected, it stops and reports instead of posting.
+* **Replies**: it reads comments on *your own* posts and drafts answers. Those also wait for your approval.
+* **Results**: daily GitHub stars, forks and traffic for each campaign.
+
+What it deliberately won't do: unsolicited comments in other people's threads, DMs, votes or likes, fake personas or testimonials, or posting where self-promotion isn't allowed. Those get accounts banned and repos blacklisted.
+
 ## 📱 Phone remote (control it from anywhere)
 DaAgent starts a **Cloudflare quick tunnel** (`cloudflared`, no account needed) and serves a mobile remote app at `/m`.
 1. On the PC dashboard click **📱 REMOTE** and scan the QR code. It pairs your phone and opens the **launcher** (`https://shadhin-f.github.io/DaAgent/remote/`). Add the launcher to your home screen.

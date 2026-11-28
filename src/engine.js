@@ -11,6 +11,7 @@ const { STAGE_MODEL } = require('./router');
 const remote = require('./remote');
 const { Tunnel } = require('./tunnel');
 const { killAll } = require('./claude');
+const { Marketer } = require('./marketing');
 
 const MIN = 60_000;
 
@@ -46,6 +47,8 @@ class Engine extends EventEmitter {
     this.decision = null;
     this.perms = new Map();
     this.tunnel = new Tunnel(this);
+    this.marketer = new Marketer(this);
+    this.renderPng = null;   // set by the Electron shell (offscreen render of social cards)
     this.state.status = this.state.paused ? 'paused' : 'idle';
     if (this.state.runs.length && !this.state.runs.at(-1).end) this.state.runs.at(-1).end = Date.now(); // crashed run
   }
@@ -152,8 +155,14 @@ class Engine extends EventEmitter {
     this.save(); this.broadcast();
   }
 
+  marketNow() {
+    if (this.run || this.marketer.run) return false;
+    this.state.paused = false;
+    this.marketer.session('daily', Date.now() + config.get().marketing.minutes * MIN, 'Started by you');
+    return true;
+  }
   abortRun() {
-    if (!this.run) return false;
+    if (!this.run && !this.marketer.run) return false;
     this.stopRequested = true;
     for (const id of [...this.perms.keys()]) this.decidePermission(id, 'deny', false, 'Session aborted by owner.');
     killAll();
@@ -204,6 +213,7 @@ class Engine extends EventEmitter {
         plan: p.plan && { summary: p.plan.summary, run_command: p.plan.run_command, test_command: p.plan.test_command },
         tasks: p.tasks.map(t => ({ id: t.id, title: t.title, kind: t.kind, status: t.status, difficulty: t.difficulty, attempts: t.attempts, model: t.model })),
         notes: p.notes.slice(-8), lastReview: p.lastReview, cost: p.cost, dir: p.dir, directives: (p.directives || []).slice(-10) },
+      marketing: this.marketer.snapshot(),
       permissions: [...this.perms.values()].map(({ timer, resolve, ...x }) => x),
       remote: { url: this.remoteUrl || null, status: this.tunnel.status, paired: !!remote.state.pairedAt, ntfyTopic: remote.state.ntfyTopic,
         launcher: cfg.remote.useLauncher ? remote.launcherUrl() : null, alwaysAllow: remote.state.alwaysAllow || [], ntfy: cfg.remote.ntfy },
@@ -241,7 +251,7 @@ class Engine extends EventEmitter {
     const now = Date.now();
     let block, lastUserTs;
     try { ({ block, lastUserTs } = this.computeWindow(now)); } catch (e) { this.log('Window scan error: ' + e.message, 'warn'); }
-    if (this.run) { this.broadcast(); return; }
+    if (this.run || this.marketer.run) { this.broadcast(); return; }
     // Transcripts only estimate the window. While one is open, a tiny Haiku probe reads the CLI's
     // authoritative rate-limit info (exact reset time + utilization). Never opens a window by itself.
     const L = this.state.limits;
@@ -254,6 +264,10 @@ class Engine extends EventEmitter {
     else if (this.decision.action === 'anchor' && now - (this.lastProbe || 0) > 3 * MIN) {
       // custom slots need a window to measure from: a tiny Haiku ping opens one and returns its exact reset time
       this.lastProbe = now; this.log('Opening a Claude window with a tiny ping so your work slots can line up', 'info'); this.probe();
+    }
+    if (!this.run && this.decision.action !== 'run') {
+      const md = this.marketer.decide(now, { limits: this.state.limits, busy: false, paused: this.state.paused, lastUserTs });
+      if (md.action === 'run') this.marketer.session(md.kind, md.deadline, md.reason);
     }
     this.broadcast();
   }
@@ -269,7 +283,7 @@ class Engine extends EventEmitter {
   }
 
   runNow() {
-    if (this.run) return false;
+    if (this.run || this.marketer.run) return false;
     const cfg = config.get();
     this.state.paused = false;
     const L = this.state.limits;
@@ -277,7 +291,7 @@ class Engine extends EventEmitter {
     this.startRun('Manual start', Math.min(Date.now() + cfg.schedule.workMinutes * MIN, end), 'manual');
     return true;
   }
-  pause() { this.state.paused = true; this.state.status = this.run ? 'working' : 'paused'; this.stopRequested = !!this.run; this.save(); this.broadcast(); this.log('Paused — current step will finish, then DaAgent waits', 'notify'); }
+  pause() { this.state.paused = true; this.state.status = this.run ? 'working' : 'paused'; this.stopRequested = !!(this.run || this.marketer.run); this.save(); this.broadcast(); this.log('Paused — current step will finish, then DaAgent waits', 'notify'); }
   resume() { this.state.paused = false; this.stopRequested = false; this.save(); this.log('Resumed', 'notify'); this.tick(); }
   skipProject() {
     const p = this.state.current;
@@ -289,7 +303,7 @@ class Engine extends EventEmitter {
   addIdea(text) { if (!text?.trim()) return; this.state.inbox.push(text.trim().slice(0, 300)); this.save(); this.broadcast(); this.log(`Idea added to inbox: ${text}`, 'info'); }
 
   async startRun(reason, deadline, mode, slot) {
-    if (this.run) return;
+    if (this.run || this.marketer.run) return;
     const cfg = config.get();
     const run = this.run = { id: Date.now().toString(36), start: Date.now(), deadline, hardDeadline: deadline + cfg.schedule.graceMinutes * MIN, mode, reason, slot: slot || undefined, tasksDone: 0, calls: 0, cost: 0 };
     this.state.runs.push(run); if (this.state.runs.length > 200) this.state.runs.shift();

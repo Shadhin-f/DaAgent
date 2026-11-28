@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="m.css">
 <link rel="stylesheet" href="slots.css">
+<link rel="stylesheet" href="promote.css">
 </head>
 <body>
 <div class="bg"></div>
@@ -103,6 +104,9 @@
       <div id="trends" class="list"></div>
     </section>
 
+    <!-- PROMOTE -->
+    <section class="view" id="v-promote"><div id="promote"></div></section>
+
     <!-- CONTROL -->
     <section class="view" id="v-control">
       <div class="card">
@@ -153,11 +157,13 @@
     <button data-v="approve"><i>🔐</i>Approve<em id="badge" hidden>0</em></button>
     <button data-v="feed"><i>≋</i>Feed</button>
     <button data-v="build"><i>⚙</i>Build</button>
+    <button data-v="promote"><i>📣</i>Promote<em id="mkBadge" hidden>0</em></button>
     <button data-v="control"><i>⌘</i>Control</button>
   </nav>
 </div>
 <div id="toast" class="toast"></div>
 <script src="slots.js"></script>
+<script src="promote.js"></script>
 <script src="m.js"></script>
 </body>
 </html>

@@ -242,3 +242,5 @@ body { background: var(--bg); min-height: 100vh; overflow-x: hidden; }
 .sched-btn { padding: 5px 9px; font-size: 10px; letter-spacing: .14em; }
 .sched-box { width: min(620px, calc(100vw - 32px)); }
 .legend b { font-weight: inherit; }
+.tab-badge { font: 700 9px var(--mono); font-style: normal; color: #03050b; background: var(--mag); border-radius: 999px; padding: 1px 6px; margin-left: 6px; box-shadow: 0 0 8px var(--mag); }
+#tab-promote .pm-top .pm-btn { padding: 8px 10px; }

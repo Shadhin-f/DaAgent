@@ -11,10 +11,11 @@ const path = require('path');
 const config = require('./config');
 const remote = require('./remote');
 const { normalizeSlots } = require('./scheduler');
+const { CARD_DIR } = require('./marketing');
 
 const UI = path.join(config.ROOT, 'ui');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
-const PUBLIC_REMOTE = new Set(['/m', '/m.css', '/m.js', '/slots.js', '/slots.css', '/theme.css', '/logo.svg', '/manifest.webmanifest', '/sw.js', '/icon-192.png', '/icon-512.png', '/healthz']);
+const PUBLIC_REMOTE = new Set(['/m', '/m.css', '/m.js', '/slots.js', '/slots.css', '/promote.js', '/promote.css', '/theme.css', '/logo.svg', '/manifest.webmanifest', '/sw.js', '/icon-192.png', '/icon-512.png', '/healthz']);
 const LOCAL_ONLY = new Set(['/api/remote/info', '/api/remote/rotate', '/api/toggle-widget']);
 
 function ensureIcons() {
@@ -90,6 +91,14 @@ function startServer(engine, hooks = {}) {
       return json(res, 200, { url: engine.remoteUrl, status: engine.tunnel.status, link, qr, ntfyTopic: remote.state.ntfyTopic, paired: !!remote.state.pairedAt, launcher: remote.launcherUrl() });
     }
 
+    if (p.startsWith('/mk/card/')) {      // social card images (paired phone / local only, behind the gate above)
+      const fp = path.join(CARD_DIR, path.basename(p));
+      return fs.readFile(fp, (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': TYPES[path.extname(fp)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...SEC }); res.end(data);
+      });
+    }
+
     if (p.startsWith('/api/')) {
       if (req.method !== 'POST' || req.headers['x-daagent'] !== '1') return json(res, 403, { error: 'POST with X-DaAgent: 1 header required' });
       const b = await body(req);
@@ -107,6 +116,11 @@ function startServer(engine, hooks = {}) {
         case '/api/open-dashboard': hooks.openDashboard?.(); return json(res, 200, { ok: true });
         case '/api/open-url': if (/^https:\/\/github\.com\//.test(b.url || '') || (!isRemote && b.url && fs.existsSync(b.url))) hooks.openUrl?.(b.url); return json(res, 200, { ok: true });
         case '/api/toggle-widget': hooks.toggleWidget?.(); return json(res, 200, { ok: true });
+        case '/api/mk/run': return json(res, 200, { ok: engine.marketNow() });
+        case '/api/mk/approve': return json(res, 200, { ok: engine.marketer.approve(String(b.id), b) });
+        case '/api/mk/skip': return json(res, 200, { ok: engine.marketer.skip(String(b.id)) });
+        case '/api/mk/edit': return json(res, 200, { ok: engine.marketer.edit(String(b.id), b) });
+        case '/api/mk/research': engine.marketer.forget(String(b.projectId)); engine.broadcast(); return json(res, 200, { ok: true });
         case '/api/config': {
           const c = {};
           const num = (v, lo, hi) => Math.max(lo, Math.min(hi, +v));
@@ -121,9 +135,16 @@ function startServer(engine, hooks = {}) {
           if (typeof b.ntfy === 'boolean') (c.remote ??= {}).ntfy = b.ntfy;
           if (typeof b.notify === 'boolean') c.notify = b.notify;
           if (Array.isArray(b.interests)) c.interests = b.interests.map(s => String(s).slice(0, 80)).filter(Boolean).slice(0, 12);
+          const mk = {};
+          if (typeof b.mkEnabled === 'boolean') mk.enabled = b.mkEnabled;
+          if (typeof b.mkPostWhenApproved === 'boolean') mk.postWhenApproved = b.mkPostWhenApproved;
+          if (b.mkStartHour != null && b.mkStartHour !== '') mk.startHour = ((Math.round(+b.mkStartHour) % 24) + 24) % 24;
+          if (b.mkMinutes) mk.minutes = num(b.mkMinutes, 15, 120);
+          if (b.mkMaxPosts) mk.maxPostsPerDay = num(b.mkMaxPosts, 1, 10);
+          if (Object.keys(mk).length) c.marketing = mk;
           config.update(c);
           engine.log(`Settings changed${isRemote ? ' from phone' : ''}: ${Object.keys(b).join(', ')}`, 'info');
-          if (c.schedule && !engine.run) engine.tick(); else engine.broadcast();
+          if ((c.schedule || c.marketing) && !engine.run && !engine.marketer.run) engine.tick(); else engine.broadcast();
           return json(res, 200, { ok: true });
         }
       }

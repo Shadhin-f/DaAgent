@@ -35,6 +35,15 @@ curl -s $H -H 'Content-Type: application/json' -d '{"scheduleMode":"custom","slo
 curl -s $H -H 'Content-Type: application/json' -d '{"scheduleMode":"auto"}' http://127.0.0.1:7777/api/config      # back to smart timing (idle -> now, else last hour)
 ```
 
+Marketing (state under `marketing`: campaigns, posts with status draft/approved/posted…):
+```bash
+curl -s $H http://127.0.0.1:7777/api/mk/run                                                     # start the marketing hour now
+curl -s $H -H 'Content-Type: application/json' -d '{"id":"<post id>","body":"<optional edit>"}' http://127.0.0.1:7777/api/mk/approve   # ONLY when the user explicitly approves that post
+curl -s $H -H 'Content-Type: application/json' -d '{"id":"<post id>"}' http://127.0.0.1:7777/api/mk/skip
+curl -s $H -H 'Content-Type: application/json' -d '{"mkStartHour":20,"mkMinutes":60,"mkEnabled":true}' http://127.0.0.1:7777/api/config
+```
+Never approve a marketing post on the user's behalf. Show the draft and let them decide.
+
 Pending approvals are listed in `/api/state` under `permissions`. Only approve or deny one when the user says so explicitly. The phone remote is at `<tunnel>/m` (`remote.url` in state), and the stable launcher is at `remote.launcher`.
 
 If the API is unreachable, start it: `cd "E:\AA Prog Files\DaAgent" && npm start` (desktop app with widget) or `npm run daemon` (headless).
