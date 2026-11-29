@@ -271,6 +271,16 @@ console.log('approvals');
       const j = m.ms.posts.find(x => x.parentId === 'pub1'); assert.equal(j.kind, 'edit'); assert.equal(j.status, 'draft'); assert.equal(j.parentUrl, 'https://dev.to/x/y');
       assert.throws(() => cmd.exec({ type: 'edit_published', post_id: 'q1', body: 'x' }), /not published/);
     });
+    m.ms.posts.push({ id: 'rej1', projectId: 'a', project: 'Skillproof', kind: 'post', platform: 'reddit', target: 'r/ClaudeAI', title: 'Old', body: 'old', status: 'posted', postedAt: Date.now() });
+    t('repost: rejected post is retired and a corrected draft (with flair) replaces it', () => {
+      const d = cmd.exec({ type: 'repost', post_id: 'rej1', title: 'New', body: 'fixed per rules', flair: 'Built with Claude', owner_todo: 'Post on a weekday.' });
+      const o = m.ms.posts.find(x => x.id === 'rej1'), n = m.ms.posts.find(x => x.replaces === 'rej1');
+      assert.equal(o.status, 'removed'); assert.equal(n.status, 'draft'); assert.equal(n.flair, 'Built with Claude'); assert.match(n.note, /flair/); assert.match(d, /flair/);
+    });
+    t('edit_post on a published post without URL falls back to repost (no dead-end error)', () => {
+      m.ms.posts.push({ id: 'rej2', projectId: 'a', project: 'Skillproof', kind: 'post', platform: 'reddit', target: 'r/x', title: 'T', body: 'b', status: 'posted', postedAt: Date.now() });
+      assert.match(cmd.exec({ type: 'edit_post', post_id: 'rej2', body: 'better' }), /corrected/);
+    });
     t('unknown / malformed actions are rejected', () => {
       assert.throws(() => cmd.exec({ type: 'rotate_key' }), /unknown/);
       assert.throws(() => cmd.exec({ type: 'set_schedule', slots: [[0, 2]] }), /no valid slots/);

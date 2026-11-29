@@ -39,7 +39,7 @@
       log.innerHTML = cs.map(c => `
         <div class="cb-item">
           <div class="cb-you"><span>${tm(c.t)}${c.from === 'phone' ? ' · 📱' : ''}</span>${esc(c.text)}</div>
-          <div class="cb-bot ${c.status}">${c.status === 'thinking' ? '<i class="cb-dots"><b></b><b></b><b></b></i> working it out…' : esc(c.reply || (c.status === 'error' ? 'Failed.' : 'Done.'))}
+          <div class="cb-bot ${c.status}"><span class="cb-txt">${c.status === 'thinking' ? '<i class="cb-dots"><b></b><b></b><b></b></i> working it out (may check the web)…' : esc(c.reply || (c.status === 'error' ? 'Failed.' : 'Done.'))}</span>
             ${(c.done || []).length ? `<div class="cb-done">${c.done.map(d => `<span class="${/^⚠/.test(d) ? 'bad' : ''}">${esc(d)}</span>`).join('')}</div>` : ''}</div>
         </div>`).join('');
     }

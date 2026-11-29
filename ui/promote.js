@@ -83,6 +83,7 @@
       return `<div class="pm-card edit st-card-${p.status}" data-id="${p.id}">${head}${ctx}
         ${p.kind !== 'reply' && (p.title || ['reddit', 'hackernews', 'devto', 'hashnode', 'github', 'producthunt', 'indiehackers', 'lobsters', 'forum'].includes(p.platform)) ? `<input class="pm-in" data-f="title" value="${esc(title)}" placeholder="Title" maxlength="300">` : ''}
         <textarea class="pm-in" data-f="body" rows="${rows}">${esc(body)}</textarea>
+        ${p.flair ? `<div class="pm-note">🏷 Flair: <b>${esc(p.flair)}</b> — select it on the site when posting</div>` : ''}
         ${p.link ? `<div class="pm-link">🔗 ${esc(p.link)}</div>` : ''}${p.image ? `<img class="pm-img" src="/mk/card/${encodeURIComponent(p.image)}" alt="social card">` : ''}${note}
         ${acts}</div>`;
     }

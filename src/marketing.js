@@ -307,7 +307,7 @@ class Marketer {
     if (p.status === 'manual') delete this.ms.blockedPlatforms[p.platform];   // explicit retry: let the agent try that site again
     if (typeof edit.title === 'string') p.title = edit.title.slice(0, 300);
     if (typeof edit.body === 'string' && edit.body.trim()) p.body = edit.body.slice(0, 40000);
-    p.status = 'approved'; p.approvedAt = Date.now(); p.note = ''; this.ms.browserDownUntil = 0;   // owner is around: try right away
+    p.status = 'approved'; p.approvedAt = Date.now(); p.note = p.flair ? `Pick flair “${p.flair}” when posting.` : ''; this.ms.browserDownUntil = 0;   // owner is around: try right away
     this.log(`👍 Approved ${p.kind} for ${p.platform} · ${p.target}`, 'info');
     this.save(); this.engine.broadcast(); setTimeout(() => this.engine.tick(), 500);
     return true;

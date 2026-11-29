@@ -18,6 +18,8 @@
 .cb-you span { display: block; font: 600 10px var(--mono); color: var(--dim); margin-bottom: 2px; }
 .cb-bot { justify-self: start; max-width: 92%; background: rgba(255, 43, 214, .07); border: 1px solid rgba(255, 43, 214, .22); border-radius: 12px 12px 12px 3px; padding: 7px 11px; font-size: 13px; color: #e9dcff; overflow-wrap: anywhere; }
 .cb-bot.error { border-color: rgba(255, 77, 109, .5); color: #ffb3c1; }
+.cb-bot.partial { border-color: rgba(255, 176, 32, .5); }
+.cb-txt { white-space: pre-line; }
 .cb-done { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .cb-done span { font: 600 11px var(--mono); color: var(--lime); border: 1px solid rgba(182, 255, 59, .35); border-radius: 6px; padding: 2px 7px; }
 .cb-done span.bad { color: var(--amber); border-color: rgba(255, 176, 32, .4); }

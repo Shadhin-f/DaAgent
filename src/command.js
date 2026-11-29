@@ -10,7 +10,7 @@ const MIN = 60_000;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 const ACTIONS = ['set_schedule', 'set_settings', 'pause', 'resume', 'run_build_now', 'run_marketing_now', 'stop_session',
-  'directive', 'add_task', 'idea', 'shelve_project', 'edit_post', 'new_post', 'skip_post', 'approve_post', 'edit_published', 'delete_published', 'research_again', 'set_interests'];
+  'directive', 'add_task', 'idea', 'shelve_project', 'edit_post', 'new_post', 'skip_post', 'approve_post', 'repost', 'edit_published', 'delete_published', 'research_again', 'set_interests'];
 
 const SCHEMA = {
   type: 'object', required: ['reply', 'actions'],
@@ -31,6 +31,8 @@ const SCHEMA = {
       title: { type: 'string' }, detail: { type: 'string' }, difficulty: { type: 'integer' },
       // posts
       post_id: { type: 'string' }, project_id: { type: 'string' }, platform: { type: 'string' }, target: { type: 'string' }, body: { type: 'string' }, link: { type: 'string' },
+      flair: { type: 'string', description: 'post flair/tag the community requires (owner picks it when posting)' },
+      owner_todo: { type: 'string', description: 'anything the owner must do by hand for this post (e.g. pick flair, wait for karma, message mods)' },
       publish: { type: 'boolean', description: 'true ONLY if the owner explicitly said to publish/post it now without reviewing' }
     } } }
   }
@@ -45,11 +47,14 @@ Action guide:
 - directive: steer the CURRENT project (scope, priorities, tech choices, "make it a CLI first"). add_task: concrete extra work item for the current project (title, detail with acceptance, difficulty 1-5). idea: a new project idea for later. shelve_project: abandon the current project (only if clearly asked).
 - edit_post: rewrite a NOT-yet-published post (draft/queued/login/manual): give post_id and the full new title/body you wrote. new_post: a new post for a shipped project (project_id, platform, target, title, body, link).
 - edit_published: change an ALREADY published post on its website (post_id + full new title/body). delete_published: remove a published post (post_id). These always need the owner's tap to approve.
+- repost: a published post was REJECTED / REMOVED by moderators or filters, or must be resubmitted: give post_id and the corrected title/body (plus target if it should go to a different community, flair, owner_todo). It marks the old one removed and creates a new draft.
+Fixing a rejected/removed post: first use web search/fetch to read that community's CURRENT posting rules (e.g. the subreddit's rules/sidebar/wiki, required flair, title format, self-promotion ratio, karma/account-age minimums, weekly showcase threads). Then repost following them exactly. Say in reply which rule(s) you found and what changed. If the rules make a direct post impossible (e.g. promotion only allowed in a megathread, karma minimum), say so plainly and suggest the allowed route (e.g. target the showcase thread or a different subreddit) — do not pretend a rewrite fixes it.
 - skip_post / approve_post: post_id. approve_post only when the owner clearly says to approve/publish that post.
 - research_again: fresh market research for project_id. set_interests: replace the list of topics DaAgent invents projects around.
 Set publish=true on edit_post/new_post only when the owner explicitly says to publish/post it right away.
 When rewriting posts keep the maker's first-person voice, never invent users/numbers/experiences, keep each platform's format (X: ≤270 chars per tweet, tweets separated by a line "---").
-If the message is a question, answer it in reply with no actions. If it's ambiguous or impossible, ask/explain in reply with no actions. Be brief.`;
+If the message is a question, answer it in reply with no actions. If it's ambiguous or impossible, ask/explain in reply with no actions.
+Use web tools only when you need outside facts (community rules, platform limits); otherwise answer from STATE. Your reply describes what the actions do — it must match the actions you return. Be brief.`;
 
 function stateBlock(engine) {
   const S = engine.snapshot(), c = S.config, M = S.marketing, p = S.project;
@@ -91,8 +96,8 @@ class Commander {
 
   async interpret(h) {
     const { runClaude } = require('./claude');
-    const r = await runClaude({ prompt: `STATE:\n${stateBlock(this.engine)}\n\nOWNER MESSAGE:\n${h.text}`, system: SYSTEM, model: 'sonnet', effort: 'low', tools: 'none',
-      schema: SCHEMA, cwd: path.join(config.WORKSPACE, '_lab'), timeoutMs: 3 * MIN, label: 'Understanding your command',
+    const r = await runClaude({ prompt: `STATE:\n${stateBlock(this.engine)}\n\nOWNER MESSAGE:\n${h.text}`, system: SYSTEM, model: 'sonnet', effort: 'low', tools: 'web',
+      schema: SCHEMA, cwd: path.join(config.WORKSPACE, '_lab'), timeoutMs: 5 * MIN, label: 'Understanding your command',
       onEvent: (ev) => { if (ev.kind === 'limits') this.engine.setLimits(ev.limits); } });
     this.engine.addUsage(r.usage, r.cost);
     const o = r.structured;
@@ -101,7 +106,10 @@ class Commander {
     for (const a of (o.actions || []).slice(0, 12)) {
       try { const d = this.exec(a); if (d) h.done.push(d); } catch (e) { h.done.push(`⚠ ${a.type}: ${e.message}`); }
     }
-    h.status = 'done'; this.save(); this.engine.broadcast();
+    const failed = h.done.filter(d => d.startsWith('⚠'));
+    if (failed.length) { h.status = 'partial'; h.reply = `⚠ Not everything worked: ${failed.map(d => d.slice(2)).join('; ')}.\n${h.reply}`; }
+    else h.status = 'done';
+    this.save(); this.engine.broadcast();
     this.engine.log(`🤖 ${h.reply.slice(0, 200)}${h.done.length ? ' · ' + h.done.join(' · ') : ''}`, 'result');
   }
 
@@ -155,7 +163,9 @@ class Commander {
         return `task U${n} added to ${p.name}`;
       }
       case 'edit_post': {
-        const p = post(); if (['posted', 'posting'].includes(p.status)) throw new Error('already published — use edit_published');
+        const p = post();
+        if (p.status === 'posting') throw new Error('it is being published right now — try again in a minute');
+        if (p.status === 'posted' || p.status === 'removed') return this.exec({ ...a, type: p.url ? 'edit_published' : 'repost' });
         if (!M.edit(p.id, { title: a.title, body: a.body })) throw new Error('cannot edit');
         if (p.status === 'approved' && !a.publish) { p.status = 'draft'; M.save(); E.broadcast(); return `rewrote ${p.platform} post — back in drafts for your OK`; }
         if (a.publish && p.status !== 'approved') M.approve(p.id);
@@ -169,6 +179,19 @@ class Commander {
         M.ms.posts.push(p); M.save(); E.broadcast();
         if (a.publish) M.approve(p.id);
         return `new ${p.platform} post${a.publish ? ' approved' : ' drafted'}`;
+      }
+      case 'repost': {
+        const o = post();
+        if (!['posted', 'removed', 'failed', 'blocked', 'manual', 'login'].includes(o.status)) throw new Error('that post is still a draft — edit it instead');
+        if (!a.body) throw new Error('no corrected text');
+        if (o.status === 'posted' || o.status === 'removed') { o.status = 'removed'; o.removedAt = Date.now(); o.note = 'rejected/removed — replaced by a corrected draft'; }
+        else o.status = 'skipped';
+        const n = { id: uid(), projectId: o.projectId, project: o.project, kind: 'post', platform: o.platform, target: a.target || o.target, title: a.title ?? o.title, body: a.body,
+          link: o.link, image: o.image, flair: a.flair || '', why: 'corrected resubmission', replaces: o.id, status: 'draft', createdAt: Date.now(),
+          note: [a.flair && `Pick flair “${a.flair}” when posting.`, a.owner_todo].filter(Boolean).join(' ') };
+        M.ms.posts.push(n); M.save(); E.broadcast();
+        if (a.publish) M.approve(n.id);
+        return `corrected ${n.platform} post for ${n.target} ready${a.flair ? ' · flair: ' + a.flair : ''}`;
       }
       case 'skip_post': return M.skip(post().id) ? 'post skipped' : 'cannot skip';
       case 'approve_post': return M.approve(post().id, {}) ? 'post approved' : 'cannot approve';
