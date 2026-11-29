@@ -153,3 +153,5 @@ main { padding: 14px 16px calc(96px + env(safe-area-inset-bottom)); }
 
 .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); opacity: 0; z-index: 10; padding: 10px 16px; border-radius: 12px; background: rgba(10, 16, 30, .95); border: 1px solid var(--line-hi); font: 600 13px var(--ui); transition: .25s; pointer-events: none; max-width: 90vw; }
 .toast.on { opacity: 1; transform: translateX(-50%); }
+.lost { position: fixed; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top)); z-index: 20; display: grid; gap: 2px; padding: 12px 14px; border-radius: 14px; background: rgba(40, 8, 20, .95); border: 1px solid var(--red); box-shadow: 0 0 20px rgba(255, 77, 109, .35); font-size: 13px; }
+.lost b { color: var(--red); font: 700 11px var(--display); letter-spacing: .16em; text-transform: uppercase; }

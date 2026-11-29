@@ -30,6 +30,9 @@ function setStatus(cls, text) { $('#status').className = 'status s-' + cls; $('#
 
 function render() {
   if (!S) return;
+  // reload when DaAgent's UI was updated (never while you're typing)
+  if (S.ui && window.__ui && S.ui !== window.__ui && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) return location.reload();
+  window.__ui = window.__ui || S.ui;
   const st = S.status;
   const mr = S.marketing?.run;
   setStatus(st === 'marketing' ? 'working' : st, { working: 'WORKING', waiting: 'STANDBY', paused: 'PAUSED', idle: 'IDLE', marketing: 'MARKETING' }[st] || st.toUpperCase());
@@ -269,13 +272,19 @@ async function openRemote() {
 $('#btnRemote').onclick = openRemote;
 const slotEd = SlotEditor($('#slotEditor'), { post });
 const promo = PromotePanel($('#promote'), { post });
+const openMk = () => { $('#mkView').hidden = false; try { localStorage.setItem('da_mk', '1'); } catch { } };
+const closeMk = () => { $('#mkView').hidden = true; try { localStorage.removeItem('da_mk'); } catch { } };
+$('#btnMk').onclick = () => ($('#mkView').hidden ? openMk() : closeMk());
+$('#mkClose').onclick = closeMk;
+$('#mkView').onclick = (e) => { if (e.target.id === 'mkView') closeMk(); };
+try { if (localStorage.getItem('da_mk')) openMk(); } catch { }
 $('#btnSched').onclick = () => { $('#schedModal').hidden = false; };
 $('#schedClose').onclick = () => { $('#schedModal').hidden = true; };
 $('#schedModal').onclick = (e) => { if (e.target.id === 'schedModal') $('#schedModal').hidden = true; };
 const closeRemote = () => { $('#remoteModal').hidden = true; };
 $('#rmClose').onclick = closeRemote;
 $('#remoteModal').onclick = (e) => { if (e.target.id === 'remoteModal') closeRemote(); };   // click outside
-addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeRemote(); $('#schedModal').hidden = true; } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { closeRemote(); $('#schedModal').hidden = true; closeMk(); } });
 $('#rmRotate').onclick = async () => { if (confirm('Create a new pairing key? Paired phones will need to scan again.')) { await post('/api/remote/rotate'); openRemote(); } };
 
 // approvals also pop up on the PC

@@ -15,6 +15,17 @@ const { Marketer } = require('./marketing');
 
 const MIN = 60_000;
 
+// UI build stamp: open dashboards/phones reload themselves when the UI files change (no stale windows after updates)
+const UI_DIR = require('path').join(config.ROOT, 'ui');
+let uiStamp = { t: 0, v: '' };
+function uiVersion() {
+  if (Date.now() - uiStamp.t < 10_000) return uiStamp.v;
+  let m = 0;
+  try { for (const f of require('fs').readdirSync(UI_DIR)) m = Math.max(m, require('fs').statSync(require('path').join(UI_DIR, f)).mtimeMs); } catch { }
+  uiStamp = { t: Date.now(), v: String(Math.round(m)) };
+  return uiStamp.v;
+}
+
 // "cd x && npm test | tail" -> ['npm','tail']; used for "Always allow" rules on Bash commands
 function commandWords(cmd = '') {
   return [...new Set(String(cmd).split(/&&|\|\||;|\|/).map(s => s.trim().split(/\s+/)[0]).filter(w => w && w !== 'cd'))];
@@ -181,13 +192,27 @@ class Engine extends EventEmitter {
     this.broadcast();
   }
 
+  // PC woke from sleep (Electron powerMonitor, or a gap between scheduler ticks): the quick tunnel usually
+  // dies while asleep, so verify it right away and get a fresh link published to the phone within seconds.
+  onResume(src) {
+    if (Date.now() - (this.lastResume || 0) < 60_000) return;
+    this.lastResume = Date.now();
+    this.log(`💤 PC woke up (${src}) — checking the phone link`, 'info');
+    if (process.env.DAAGENT_NO_TUNNEL || !config.get().remote.enabled) return;
+    setTimeout(async () => {
+      if (!this.remoteUrl) { this.tunnel.restart(); return; }
+      this.tunnelFails = 1; await this.checkTunnel();               // one more failure => restart
+      if (this.tunnelFails === 0) remote.beacon(this.remoteUrl);   // still alive: refresh the beacon for the launcher
+    }, 8_000);
+  }
+
   async checkTunnel() {
     if (!this.remoteUrl) return;
     try {
       const r = await fetch(this.remoteUrl + '/healthz', { signal: AbortSignal.timeout(15_000) });
-      this.tunnelFails = r.ok ? 0 : (this.tunnelFails || 0) + 1;
+      this.tunnelFails = r.ok && (await r.text()) === 'daagent-ok' ? 0 : (this.tunnelFails || 0) + 1;
     } catch { this.tunnelFails = (this.tunnelFails || 0) + 1; }
-    if (this.tunnelFails >= 3) { this.tunnelFails = 0; this.log('Tunnel unreachable — reconnecting', 'warn'); this.tunnel.restart(); }
+    if (this.tunnelFails >= 2) { this.tunnelFails = 0; this.log('Tunnel unreachable — reconnecting', 'warn'); this.tunnel.restart(); }
     else if (this.remoteUrl && Date.now() - (this.lastBeacon || 0) > 6 * 3600_000) { this.lastBeacon = Date.now(); remote.beacon(this.remoteUrl); }
   }
   upsertRegistry(p, status) {
@@ -204,7 +229,7 @@ class Engine extends EventEmitter {
     const cfg = config.get();
     const p = this.state.current;
     return {
-      now: Date.now(), status: this.state.status, paused: this.state.paused, decision: this.decision, window: this.window,
+      now: Date.now(), ui: uiVersion(), status: this.state.status, paused: this.state.paused, decision: this.decision, window: this.window,
       limits: this.state.limits, activity: this.activity, usage: this.state.usage, github: this.state.github,
       run: this.run, runs: this.state.runs.slice(-30), trends: this.state.trends, inbox: this.state.inbox,
       series: this.state.series.slice(-300), registry: this.registry.slice().reverse(), notifications: this.state.notifications.slice(0, 15),
@@ -234,7 +259,7 @@ class Engine extends EventEmitter {
     this.ghTimer = setInterval(() => this.refreshGithub(), 15 * MIN);
     if (!process.env.DAAGENT_NO_TUNNEL) {
       this.tunnel.start();
-      this.tunnelTimer = setInterval(() => this.checkTunnel(), 5 * MIN);
+      this.tunnelTimer = setInterval(() => this.checkTunnel(), MIN);
     }
   }
 
@@ -249,6 +274,8 @@ class Engine extends EventEmitter {
 
   tick() {
     const now = Date.now();
+    if (this.lastTickAt && now - this.lastTickAt > config.get().schedule.tickSeconds * 1000 + 2 * MIN) this.onResume('clock jump');
+    this.lastTickAt = now;
     let block, lastUserTs;
     try { ({ block, lastUserTs } = this.computeWindow(now)); } catch (e) { this.log('Window scan error: ' + e.message, 'warn'); }
     if (this.run || this.marketer.run) { this.broadcast(); return; }

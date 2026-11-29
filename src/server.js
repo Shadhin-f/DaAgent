@@ -42,7 +42,7 @@ function startServer(engine, hooks = {}) {
     const p = url.pathname;
     const isRemote = remote.isRemote(req);
 
-    if (p === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
+    if (p === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); return res.end('daagent-ok'); }
 
     // ---- permission bridge from permission-mcp.js (local process only, per-boot secret)
     if (p === '/internal/permission') {

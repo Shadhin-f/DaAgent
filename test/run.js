@@ -212,6 +212,10 @@ console.log('approvals');
     assert.ok(!canPost(ms, mcfg, ms.posts[0], at(10)), 'reddit limit is 1/day');
     assert.equal(decideMarketing({ now: at(10), cfg: mcfg, ms, registry: reg }).action, 'wait');
     assert.ok(canPost(ms, mcfg, ms.posts[0], at(10) + 24 * H), 'next day allowed again');
+    const ms2 = empty(); ms2.sessions.push({ kind: 'daily', start: at(9) }); ms2.posts.push({ id: '2', platform: 'x', kind: 'post', status: 'approved' });
+    ms2.browserDownUntil = at(10, 20);
+    assert.equal(decideMarketing({ now: at(10), cfg: mcfg, ms: ms2, registry: reg }).action, 'wait', 'browser down -> wait');
+    assert.equal(decideMarketing({ now: at(10, 25), cfg: mcfg, ms: ms2, registry: reg }).kind, 'publish', 'retry after cooldown');
   });
   t('drafts are never published without approval; edits are kept', () => {
     const m = e.marketer;

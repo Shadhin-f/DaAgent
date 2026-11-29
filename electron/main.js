@@ -1,5 +1,5 @@
 // DaAgent desktop shell: tray icon, always-on-top widget, dashboard window, autostart and notifications.
-const { app, BrowserWindow, Tray, Menu, Notification, shell, nativeImage, screen, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, shell, nativeImage, screen, powerSaveBlocker, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const config = require('../src/config');
@@ -115,6 +115,8 @@ app.whenReady().then(() => {
 
   startServer(engine, { openDashboard, openUrl, toggleWidget });
   engine.start();
+  powerMonitor.on('resume', () => engine.onResume('resume'));
+  powerMonitor.on('unlock-screen', () => engine.onResume('unlock'));
   if (config.get().autostart) setAutostart(true);
   setTimeout(() => {
     createWidget();

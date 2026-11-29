@@ -31,6 +31,7 @@
     <div class="clock" id="clock">--:--:--</div>
     <button id="btnRun" class="btn primary" title="Start a 30-minute work session now">▶ RUN NOW</button>
     <button id="btnPause" class="btn" title="Pause / resume autonomous mode">⏸ PAUSE</button>
+    <button id="btnMk" class="btn mk-btn" title="Marketing: research, drafts to approve, published posts, results">📣 MARKETING<em id="mkBadge" class="tab-badge" hidden>0</em></button>
     <button id="btnRemote" class="btn" title="Pair your phone as a remote control">📱 REMOTE</button>
     <button id="btnWidget" class="btn ghost" title="Show / hide the always-on-top widget">⧉</button>
   </div>
@@ -59,6 +60,12 @@
   <div class="modal-box panel sched-box">
     <div class="ph"><h2>Work Schedule</h2><span class="hint">inside each 5-hour Claude window</span><button class="btn ghost" id="schedClose">✕</button></div>
     <div id="slotEditor"></div>
+  </div>
+</div>
+<div id="mkView" class="mk-view" hidden>
+  <div class="mk-wrap panel">
+    <div class="ph"><h2>📣 Marketing</h2><span class="hint">shipped projects · drafts you approve · results</span><button class="btn ghost" id="mkClose">✕</button></div>
+    <div id="promote" class="mk-body"></div>
   </div>
 </div>
 <div id="permToast" class="perm-toast" hidden></div>
@@ -124,7 +131,6 @@
       <button class="tab on" data-tab="trends">Trend Radar</button>
       <button class="tab" data-tab="shipped">Shipped</button>
       <button class="tab" data-tab="inbox">Idea Inbox</button>
-      <button class="tab" data-tab="promote">Promote<em id="mkBadge" class="tab-badge" hidden>0</em></button>
       <button class="tab" data-tab="alerts">Alerts</button>
     </div>
     <div class="tabp on" id="tab-trends"><div id="trends" class="list"></div></div>
@@ -133,7 +139,6 @@
       <form id="ideaForm" class="idea-form"><input id="ideaIn" placeholder="Seed an idea for the next project…" maxlength="300"><button class="btn primary">ADD</button></form>
       <div id="inbox" class="list"></div>
     </div>
-    <div class="tabp" id="tab-promote"><div id="promote" class="list"></div></div>
     <div class="tabp" id="tab-alerts"><div id="alerts" class="list"></div></div>
   </section>
 </main>

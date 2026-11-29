@@ -78,7 +78,9 @@ function connect() {
 }
 
 // ---------- navigation
+let curView = 'home';
 function nav(v) {
+  curView = v;
   document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + v));
   if (v === 'feed') renderFeed();
@@ -89,6 +91,9 @@ document.querySelectorAll('.nav button').forEach(b => b.onclick = () => nav(b.da
 // ---------- render
 function render(prev) {
   if (!S) return;
+  // reload when DaAgent's UI was updated (never while you're typing)
+  if (S.ui && window.__ui && S.ui !== window.__ui && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) return location.reload();
+  window.__ui = window.__ui || S.ui;
   const st = S.status, a = S.activity;
   const color = MC[a?.model] || (st === 'working' ? '#b6ff3b' : S.paused ? '#ffb020' : '#00e5ff');
   $('#hero').className = 'hero ' + (st === 'working' ? 'working' : S.paused ? 'paused' : '');
@@ -116,6 +121,7 @@ function render(prev) {
   const SHORT = { research: 'scout', ideate: 'idea', architect: 'plan', scaffold: 'base', build: 'build', review: 'review', fix: 'fix', polish: 'polish', publish: 'ship' };
   $('#pipe').innerHTML = PHASES.map((ph, i) => `<div class="${i < ci ? 'done' : i === ci ? 'act' : ''}">${SHORT[ph]}</div>`).join('');
 
+  if (S.remote?.launcher) ls.set('da_launcher', S.remote.launcher);
   // window
   const w = S.window || {}, now = Date.now();
   if (w.start && w.end > now) {
@@ -223,5 +229,22 @@ document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
   post('/api/config', { [key]: cur + +b.dataset.d });
 });
 document.querySelectorAll('.tog').forEach(t => t.onchange = () => post('/api/config', { [t.dataset.k]: t.checked }));
+
+// ---------- link watchdog: when the PC sleeps, its Cloudflare link dies and a new one is created on wake.
+// If this page's link stops answering, hand over to the launcher, which waits for the PC and opens the new link.
+let lastOk = Date.now(), leaving = false;
+async function watchdog() {
+  if (document.hidden || leaving || $('#app').hidden) return;
+  const ok = await fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(6000) })
+    .then(r => r.ok ? r.text() : '').then(t => t === 'daagent-ok').catch(() => false);
+  if (ok) { lastOk = Date.now(); $('#lost').hidden = true; return; }
+  const gone = Date.now() - lastOk, launcher = ls.get('da_launcher');
+  $('#lost').hidden = gone < 8000;
+  if (gone > 15000 && launcher && /trycloudflare.com$/.test(location.hostname)) {
+    leaving = true; location.replace(launcher + (curView !== 'home' ? '#go=' + curView : ''));
+  }
+}
+setInterval(watchdog, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) watchdog(); });
 
 boot();

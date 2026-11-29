@@ -48,7 +48,8 @@ function decideMarketing({ now, cfg, ms, registry, limits, busy, paused, lastUse
   const doneToday = ms.sessions.some(x => x.kind === 'daily' && x.start >= dayStart(now));
   const promotable = (registry || []).some(r => r.repoUrl && r.status === 'shipped');
   if (promotable && !doneToday && now >= start) return { action: 'run', kind: 'daily', reason: 'Daily marketing hour', deadline: now + m.minutes * MIN };
-  const ready = ms.posts.filter(p => p.status === 'approved' && canPost(ms, cfg, p, now));
+  const browserDown = (ms.browserDownUntil || 0) > now;   // Brave/extension wasn't reachable: retry later, don't burn posts
+  const ready = browserDown ? [] : ms.posts.filter(p => p.status === 'approved' && canPost(ms, cfg, p, now));
   if (m.postWhenApproved && ready.length) return { action: 'run', kind: 'publish', reason: `Publishing ${ready.length} approved post${ready.length > 1 ? 's' : ''}`, deadline: now + Math.min(30, 8 + 6 * ready.length) * MIN };
   if (!promotable) return { action: 'wait', reason: 'Nothing shipped yet to promote' };
   return { action: 'wait', reason: doneToday ? 'Today\'s marketing hour is done' : 'Daily marketing hour later today', nextAt: doneToday ? start + DAY : start };
@@ -201,6 +202,16 @@ class Marketer {
         r = await this.call(run, { label: `Publishing to ${post.platform} · ${post.target}`, model: 'sonnet', tools: 'none', chrome: true, schema: MP.S.post, timeoutMs: 9 * MIN, prompt: MP.publish(post, img) });
       } catch (e) { post.status = 'approved'; this.save(); throw e; }
       const o = r.structured || { status: 'failed', note: r.error || 'no result' };
+      if (o.status !== 'posted' && /extension|not connected|could ?n[o']t connect|no (connected )?browser|browser (is )?(closed|not)/i.test(o.note || '')) {
+        // the browser wasn't available (closed, asleep, extension off): keep the post approved and retry in 30 min
+        post.status = 'approved'; post.note = 'Waiting for Brave with the Claude extension — will retry';
+        this.ms.browserDownUntil = Date.now() + 30 * MIN; this.save(); this.engine.broadcast();
+        if (Date.now() - (this.ms.browserWarnedAt || 0) > 6 * 60 * MIN) {
+          this.ms.browserWarnedAt = Date.now();
+          this.engine.notify('🌐 Open Brave to publish your posts', 'Approved posts are waiting, but the Claude in Chrome extension in Brave is not reachable. Open Brave (extension on) — DaAgent retries every 30 min.');
+        } else this.log('🌐 Brave/Claude extension not reachable — approved posts will retry in 30 min', 'warn');
+        return;
+      }
       post.status = o.status === 'posted' ? 'posted' : o.status === 'blocked' ? 'blocked' : 'failed';
       post.note = o.note || ''; post.url = o.url || '';
       if (post.status === 'posted') {
@@ -252,7 +263,7 @@ class Marketer {
     const p = this.ms.posts.find(x => x.id === id); if (!p || !['draft', 'failed', 'blocked'].includes(p.status)) return false;
     if (typeof edit.title === 'string') p.title = edit.title.slice(0, 300);
     if (typeof edit.body === 'string' && edit.body.trim()) p.body = edit.body.slice(0, 40000);
-    p.status = 'approved'; p.approvedAt = Date.now(); p.note = '';
+    p.status = 'approved'; p.approvedAt = Date.now(); p.note = ''; this.ms.browserDownUntil = 0;   // owner is around: try right away
     this.log(`👍 Approved ${p.kind} for ${p.platform} · ${p.target}`, 'info');
     this.save(); this.engine.broadcast(); setTimeout(() => this.engine.tick(), 500);
     return true;

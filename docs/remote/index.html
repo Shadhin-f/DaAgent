@@ -22,7 +22,7 @@
   .core { inset: 40px; background: radial-gradient(circle, #fff 0 16%, var(--cyan) 45%, transparent 72%); }
   @keyframes spin { to { transform: rotate(360deg); } }
   h1 { font: 900 22px system-ui; letter-spacing: .35em; margin: 0 0 6px; background: linear-gradient(90deg, var(--cyan), var(--mag)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  #msg { color: var(--dim); max-width: 320px; margin: 0 auto; }
+  #msg { color: var(--dim); max-width: 320px; margin: 0 auto; white-space: pre-line; }
   button { margin-top: 18px; font: 700 12px system-ui; letter-spacing: .15em; color: var(--lime); background: rgba(182,255,59,.08); border: 1px solid rgba(182,255,59,.5); padding: 12px 20px; border-radius: 12px; }
   .err { color: var(--red); }
 </style>
@@ -32,7 +32,7 @@
   <div class="orb"><div class="r1"></div><div class="r2"></div><div class="core"></div></div>
   <h1>DAAGENT</h1>
   <p id="msg">Locating your DaAgent…</p>
-  <button id="retry" hidden>RETRY</button>
+  <button id="retry" hidden>CHECK NOW</button>
 </div>
 <script>
 // Stable entry point for the DaAgent phone remote.
@@ -42,14 +42,18 @@ const msg = (t, err) => { const m = document.getElementById('msg'); m.textConten
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
 
 async function findUrl(beacon) {
-  const r = await fetch(`https://ntfy.sh/${encodeURIComponent(beacon)}/json?poll=1&since=12h`, { cache: 'no-store' });
+  const r = await fetch(`https://ntfy.sh/${encodeURIComponent(beacon)}/json?poll=1&since=72h`, { cache: 'no-store' });
   const lines = (await r.text()).trim().split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } });
   const urls = lines.filter(m => m && m.event === 'message' && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(m.message || '')).map(m => m.message);
   return urls.at(-1) || null;
 }
+// A dead quick tunnel still answers (Cloudflare error page), so require DaAgent's own reply.
 async function alive(url) {
-  try { await fetch(url + '/healthz', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) }); return true; } catch { return false; }
+  try { const r = await fetch(url + '/healthz', { cache: 'no-store', signal: AbortSignal.timeout(8000) }); return r.ok && (await r.text()) === 'daagent-ok'; } catch { return false; }
 }
+let kick = null;   // "Check now" / returning to the page cuts the wait short
+const sleep = (ms) => new Promise(r => { const t = setTimeout(r, ms); kick = () => { clearTimeout(t); r(); }; });
+let waitingSince = 0, busy = false;
 
 async function go() {
   document.getElementById('retry').hidden = true;
@@ -59,19 +63,30 @@ async function go() {
   if (location.hash) history.replaceState(null, '', location.pathname);
   const k = ls.get('k'), b = ls.get('b'), n = ls.get('n') || '';
   if (!k || !b) return msg('Not paired yet. On your PC, open the DaAgent dashboard → 📱 Remote, and scan the QR code with this phone.', true);
+  if (busy) return; busy = true;
   msg('Locating your DaAgent…');
+  waitingSince = Date.now();
   let url = null;
-  try { url = await findUrl(b); } catch { }
-  if (!url) url = ls.get('last');
-  if (!url || !(await alive(url))) {
-    document.getElementById('retry').hidden = false;
-    return msg('DaAgent is offline right now (PC asleep or off?). It will publish a new link as soon as it is back.', true);
+  // keep looking until the PC is back: after sleep it publishes a fresh link within ~15 s of waking
+  for (;;) {
+    url = null;
+    try { url = await findUrl(b); } catch { }
+    if (url && await alive(url)) break;
+    const last = ls.get('last');
+    if (last && last !== url && await alive(last)) { url = last; break; }
+    const s = Math.round((Date.now() - waitingSince) / 1000);
+    msg(`Waiting for your PC… (${s < 60 ? s + ' s' : Math.round(s / 60) + ' min'})
+If it is asleep, wake it — this page connects by itself.`);
+    document.getElementById('retry').hidden = s < 20;
+    await sleep(document.hidden ? 15000 : 5000);
   }
+  busy = false;
   ls.set('last', url);
   msg('Connecting…');
   location.replace(`${url}/m#k=${encodeURIComponent(k)}&n=${encodeURIComponent(n)}${route ? '&go=' + encodeURIComponent(route) : ''}`);
 }
-document.getElementById('retry').onclick = go;
+document.getElementById('retry').onclick = () => kick?.();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) kick?.(); });
 go();
 </script>
 </body>
