@@ -34,7 +34,9 @@ const DEFAULTS = {
   ],
   stackHints: 'Prefer Node.js/TypeScript or Python. No paid API keys required to run (optional keys OK). Must run locally on Windows with one or two commands. Small, focused, polished MVP.',
   research: { cacheHours: 12 },
-  build: { maxTasks: 8, maxAttemptsPerTask: 3, reviewRounds: 1, verifyTimeoutMinutes: 5 },
+  // A project ships only when finished: failed tasks are retried in later windows (never skipped), the reviewer must call it ready
+  // (score >= minScore) and the final gate must pass. maxStalls / maxReviewRounds / maxGateRounds only decide when to ask you for help.
+  build: { maxTasks: 8, maxAttemptsPerTask: 3, minScore: 8, maxStalls: 3, maxReviewRounds: 6, maxGateRounds: 4, verifyTimeoutMinutes: 5 },
   assets: { useBrowser: true, targets: ['ChatGPT (chatgpt.com)', 'Gemini (gemini.google.com)'] },
   // Marketing extension: researches audiences for shipped projects, drafts native posts, and publishes ONLY the ones you approve
   marketing: {

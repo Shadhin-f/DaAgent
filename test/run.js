@@ -364,6 +364,39 @@ console.log('approvals');
     assert.match(sc.trendHint(), /news\.ycombinator\.com/);
   });
 
+  const gt = require('../src/gate');
+  t('gate: a failed review can never pass quietly', () => {
+    const j = gt.judgeReview({ score: 6, ready: false, verdict: 'half the commands crash', issues: [] }, 8);
+    assert.equal(j.ready, false); assert.equal(j.issues.length, 1); assert.match(j.issues[0].guidance, /crash/);
+    assert.equal(gt.judgeReview({ score: 9, ready: true, issues: [{ title: 'nit', severity: 'low' }] }, 8).ready, true);
+    assert.equal(gt.judgeReview({ score: 7, ready: true, issues: [] }, 8).ready, false);   // below the bar
+    assert.equal(gt.judgeReview({ score: 9, ready: true, issues: [{ title: 'bug', severity: 'high' }] }, 8).ready, false);
+  });
+  t('gate: stalled tasks wait for the next window and are never dropped', () => {
+    const now = 1000, task = { id: 'T1', status: 'pending', attempts: 3 };
+    const s = gt.stall(task, now + 500);
+    assert.equal(s.status, 'pending'); assert.equal(s.stalls, 1); assert.equal(s.attempts, 1);
+    assert.equal(gt.eligible(s, now), false); assert.equal(gt.eligible(s, now + 501), true);
+    assert.equal(gt.stall(s, 0).stalls, 2);
+    assert.equal(gt.eligible({ status: 'done' }, now), false);
+  });
+  t('gate: finds unfinished-code markers in source but not in tests or node_modules', () => {
+    const fs = require('fs'), path = require('path'), os = require('os');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-'));
+    fs.mkdirSync(path.join(d, 'src')); fs.mkdirSync(path.join(d, 'tests')); fs.mkdirSync(path.join(d, 'node_modules'));
+    fs.writeFileSync(path.join(d, 'src', 'a.ts'), "export function x() {}\nthrow new Error('record() is not implemented yet (see task T2)');\n");
+    fs.writeFileSync(path.join(d, 'tests', 'a.test.ts'), "// not implemented yet\n");
+    fs.writeFileSync(path.join(d, 'node_modules', 'z.js'), "// not implemented\n");
+    const hits = gt.scanStubs(d);
+    assert.equal(hits.length, 1); assert.equal(hits[0].file, 'src/a.ts'); assert.equal(hits[0].line, 2);
+    fs.writeFileSync(path.join(d, 'src', 'a.ts'), 'export const ok = 1;\n');
+    assert.equal(gt.scanStubs(d).length, 0);
+  });
+  t('gate: README that still says base scaffold is flagged, a truthful one is not', () => {
+    assert.equal(gt.staleReadme('# X\n## Status\nBase scaffold. The rule layers are landing per the task plan.\n').length, 1);
+    assert.equal(gt.staleReadme('# X\nRuns offline. 55 tests.\n').length, 0);
+  });
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(err => { console.log('  ✗ approvals crashed', err); process.exit(1); });

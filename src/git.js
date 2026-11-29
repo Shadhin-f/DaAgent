@@ -65,6 +65,10 @@ async function publish(dir, owner, slug, description, visibility = 'public') {
     const p = await run('git', ['push', '-u', 'origin', 'HEAD'], dir);
     if (!p.ok) return { ok: false, err: p.err };
   }
+  if (visibility === 'public') {   // a repo that was private while in progress becomes public when it ships
+    const v = await gh(['repo', 'view', full, '--json', 'visibility', '--jq', '.visibility']);
+    if (v.ok && v.out.toUpperCase() !== 'PUBLIC') await gh(['repo', 'edit', full, '--visibility', 'public', '--accept-visibility-change-consequences']);
+  }
   return { ok: true, url: `https://github.com/${full}` };
 }
 

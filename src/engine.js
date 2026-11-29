@@ -165,6 +165,7 @@ class Engine extends EventEmitter {
     if (p && p.slug) {
       (p.directives = p.directives || []).push({ t: Date.now(), text });
       this.pipeline.note(p, `OWNER: ${text}`);
+      if (p.awaitingOwner) { p.awaitingOwner = false; p.blocked = null; p.reviewRound = Math.max(0, (p.reviewRound || 0) - 2); p.gateRounds = 0; }   // your direction gives it fresh rounds
       this.log(`📣 Directive for ${p.name}: ${text}`, 'notify');
     } else { this.addIdea(text); }
     this.save(); this.broadcast();
@@ -361,6 +362,7 @@ class Engine extends EventEmitter {
         await this.pipeline.step(p, run);
         if (p.slug) this.upsertRegistry(p);
         this.save(); this.broadcast();
+        if (run.holdOnly) { run.holdOnly = false; endReason = p.awaitingOwner ? 'waiting for you' : 'waiting for the next window'; break; }
         if (p.phase === 'done') { this.state.current = null; continue; }
         const after = `${p.phase}|${p.tasks.filter(t => t.status !== 'pending').length}`;
         if (before === after) { run.stuck = (run.stuck || 0) + 1; if (run.stuck >= 4) { endReason = 'no progress — will retry next window'; break; } }

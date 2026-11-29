@@ -10,6 +10,7 @@ const git = require('./git');
 const { runClaude } = require('./claude');
 const { route, needsBrief, EFFORT } = require('./router');
 const portfolio = require('./portfolio');
+const gate = require('./gate');
 
 const PHASES = ['research', 'ideate', 'architect', 'scaffold', 'build', 'review', 'fix', 'polish', 'publish', 'done'];
 const WEIGHT = { research: 4, ideate: 4, architect: 8, scaffold: 14, build: 44, review: 6, fix: 10, polish: 6, publish: 4 };
@@ -193,25 +194,42 @@ class Pipeline {
 
       case 'build':
       case 'fix': {
+        if (p.awaitingOwner) { run.holdOnly = true; return; }
         const kind = p.phase === 'build' ? 'build' : 'fix';
-        const task = p.tasks.find(t => t.kind === kind && t.status === 'pending');
-        if (!task) return this.setPhase(p, kind === 'build' ? 'review' : 'polish');
+        const task = p.tasks.find(t => t.kind === kind && gate.eligible(t));
+        if (!task) {
+          const waiting = p.tasks.filter(t => t.kind === kind && t.status === 'pending');
+          if (waiting.length) { run.holdOnly = true; this.log(`${waiting.length} task(s) stalled: retrying next window with a fresh approach`, 'info'); return; }
+          const dropped = p.tasks.filter(t => t.status === 'skipped');   // older versions skipped tasks; nothing is dropped any more
+          if (dropped.length) {
+            dropped.forEach(t => Object.assign(t, { status: 'pending', attempts: 1, briefed: false }));
+            this.note(p, `Reopened ${dropped.length} skipped task(s): a project ships only when finished`);
+            return this.setPhase(p, dropped.some(t => t.kind === 'build') ? 'build' : 'fix');
+          }
+          return this.setPhase(p, 'review');   // after fixes too: every fix round is re-reviewed
+        }
         await this.doTask(p, task, run);
         return this.updateProgress(p);
       }
 
       case 'review': {
+        if (p.awaitingOwner) { run.holdOnly = true; return; }
         const r = await this.call(p, run, { label: 'Opus reviewing the build', model: 'opus', cwd: p.dir, tools: 'review', schema: P.S.review, effort: EFFORT.review,
-          system: P.WORKER_SYSTEM('reviewer (read-only: do not edit files)'), prompt: P.review(this.context(p), p.plan.test_command) });
+          system: P.WORKER_SYSTEM('reviewer (read-only: do not edit files)'), prompt: P.review(this.context(p), p.plan.test_command, p.tasks.filter(t => t.kind === 'build').map(t => t.title)) });
         const rv = r.structured;
         if (!rv) return this.log('Review produced no verdict — retrying', 'warn');
         p.reviewRound++;
         p.lastReview = { score: rv.score, ready: rv.ready, verdict: rv.verdict };
-        const issues = (rv.issues || []).filter(i => i.severity !== 'low').slice(0, 5);
+        const { issues, ready } = gate.judgeReview(rv, this.cfg.build.minScore);
+        if (!ready && p.reviewRound >= this.cfg.build.maxReviewRounds) {
+          p.awaitingOwner = true;
+          this.block(p, `Still not ready after ${p.reviewRound} review rounds (${rv.score}/10): ${(rv.verdict || '').slice(0, 160)}`);
+          return;
+        }
         issues.forEach((i, n) => p.tasks.push({ id: `F${p.reviewRound}.${n + 1}`, kind: 'fix', status: 'pending', attempts: 0, title: i.title,
           detail: `${i.file ? `File: ${i.file}. ` : ''}${i.guidance}`, guidance: i.guidance, difficulty: i.difficulty || 3, acceptance: 'Issue resolved and test_command passes' }));
-        this.note(p, `Review #${p.reviewRound}: ${rv.score}/10, ${issues.length} fixes${rv.ready ? ', ready' : ''}`);
-        return this.setPhase(p, issues.length ? 'fix' : 'polish');
+        this.note(p, `Review #${p.reviewRound}: ${rv.score}/10, ${issues.length} fixes${ready ? ', ready' : ''}`);
+        return this.setPhase(p, ready ? 'polish' : 'fix');
       }
 
       case 'polish': {
@@ -236,6 +254,23 @@ class Pipeline {
       }
 
       case 'publish': {
+        if (!p.gateOk) {   // the completion gate: nothing ships unfinished
+          const problems = await this.gate(p);
+          if (problems.length) {
+            if ((p.gateRounds || 0) >= this.cfg.build.maxGateRounds) {
+              p.awaitingOwner = true;
+              this.block(p, `Final checks still failing after ${p.gateRounds} rounds: ${problems.map(x => x.title).join('; ')}`);
+              return;
+            }
+            p.gateRounds = (p.gateRounds || 0) + 1;
+            problems.forEach((x, n) => p.tasks.push({ id: `G${p.gateRounds}.${n + 1}`, kind: 'fix', status: 'pending', attempts: 0, title: x.title,
+              detail: x.guidance, guidance: x.guidance, difficulty: x.difficulty, acceptance: 'The check passes and test_command passes' }));
+            this.note(p, `Completion gate failed: ${problems.map(x => x.title).join('; ')}`);
+            return this.setPhase(p, 'fix');
+          }
+          p.gateOk = true; p.blocked = null;
+          this.note(p, 'Completion gate passed: tests green, no unfinished code, README accurate');
+        }
         await git.commit(p.dir, `release: ${p.name} MVP`);
         const ok = await this.publishRepo(p, true);
         if (ok && !p.siteUrl) {   // add it to the portfolio site; a failure here must never block shipping
@@ -261,7 +296,7 @@ class Pipeline {
   async doTask(p, task, run) {
     if (needsBrief(task.difficulty, task.attempts) && !task.briefed) {
       const b = await this.call(p, run, { label: `Opus brief: ${task.title}`, model: 'opus', cwd: p.dir, tools: 'read', effort: EFFORT.brief,
-        system: P.WORKER_SYSTEM('lead engineer (read-only)'), prompt: P.brief(task, this.context(p)) });
+        system: P.WORKER_SYSTEM('lead engineer (read-only)'), prompt: P.brief(task, this.context(p), task.lastError) });
       if (b.ok) { task.guidance = b.text.replace(/SUMMARY:.*$/is, '').trim().slice(0, 2000); task.briefed = true; }
     }
     const model = route(task.difficulty, task.attempts);
@@ -279,12 +314,37 @@ class Pipeline {
       task.attempts++;
       task.lastError = (v.ok ? r.error : v.tail).slice(-1200);
       this.note(p, `✗ ${task.id} attempt ${task.attempts} failed [${model}] → escalating`);
-      if (task.attempts >= this.cfg.build.maxAttemptsPerTask) {
-        task.status = 'skipped';
-        this.note(p, `⤼ ${task.id} skipped after ${task.attempts} attempts`);
+      if (task.attempts >= this.cfg.build.maxAttemptsPerTask) {   // never skip: retry next window with a stronger model and a fresh brief
+        Object.assign(task, gate.stall(task, run.hardDeadline));
+        this.note(p, `⏸ ${task.id} stalled (${task.stalls}x): retrying next window`);
+        if (task.stalls >= this.cfg.build.maxStalls) this.block(p, `"${task.title}" has failed in ${task.stalls} windows`);
       }
       await git.commit(p.dir, `wip: ${task.title} (attempt ${task.attempts})`);
     }
+  }
+
+  /** Final checks. Returns a list of problems; empty means the project is finished. */
+  async gate(p) {
+    const problems = [];
+    const v = await this.verify(p);
+    if (!v.ok) problems.push({ title: 'Make the test suite pass', difficulty: 3, guidance: `The test command ${p.plan?.test_command} fails:\n${v.tail}` });
+    const stubs = gate.scanStubs(p.dir);
+    if (stubs.length) problems.push({ title: 'Finish or remove unfinished code', difficulty: 4,
+      guidance: 'These lines mark features that are not built yet. Implement each one properly. Only if it is clearly out of scope, remove it and every reference to it (CLI flags, docs, exports).\n' + stubs.map(s => `- ${s.file}:${s.line}  ${s.text}`).join('\n') });
+    let readme = ''; try { readme = fs.readFileSync(path.join(p.dir, 'README.md'), 'utf8'); } catch { }
+    if (!readme.trim()) problems.push({ title: 'Write the README', difficulty: 2, guidance: 'README.md is missing. Write it from the real behavior: pitch, install, exact commands, examples.' });
+    const stale = gate.staleReadme(readme);
+    if (stale.length) problems.push({ title: 'Make the README accurate', difficulty: 2,
+      guidance: 'The README still describes the project as unfinished. Run the real commands, then rewrite the status text to say what works now:\n' + stale.map(s => '- ' + s).join('\n') });
+    return problems;
+  }
+
+  /** Tell the owner a project is stuck. It is never shipped unfinished and DaAgent keeps retrying each window. */
+  block(p, reason) {
+    if (p.blocked?.reason === reason) return;
+    p.blocked = { reason, at: Date.now() };
+    this.log(`🛑 ${p.name} is stuck: ${reason}`, 'warn');
+    this.engine.notify(`🛑 ${p.name} needs you`, `${reason}\nIt will not ship until it is finished. Send a directive to steer it, or shelve it.`);
   }
 
   async publishRepo(p, final) {
@@ -293,7 +353,7 @@ class Pipeline {
     const s = await git.ghStatus(cfg.github.owner);
     this.engine.state.github = s;
     if (!s.ready) { this.log(`GitHub: ${s.reason} — kept local, will publish later`, 'warn'); p.published = false; return false; }
-    const r = await git.publish(p.dir, cfg.github.owner, p.slug, `${p.idea.tagline} — built autonomously by DaAgent`, cfg.github.visibility);
+    const r = await git.publish(p.dir, cfg.github.owner, p.slug, `${p.idea.tagline} — built autonomously by DaAgent`, final ? cfg.github.visibility : 'private');   // work in progress stays private until it ships
     if (!r.ok) { this.log(`GitHub push failed: ${r.err}`.slice(0, 300), 'warn'); return false; }
     if (!p.repoUrl) this.log(`Repo live: ${r.url}`, 'result');
     p.repoUrl = r.url; p.published = true;

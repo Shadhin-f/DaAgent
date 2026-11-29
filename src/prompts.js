@@ -84,13 +84,13 @@ Run the test_command at the end and make it pass.
 ${planMd}`;
 }
 
-function brief(task, context) {
+function brief(task, context, lastError) {
   return `You are the lead engineer guiding a cheaper model. Inspect the code (read only what's relevant) and write a precise implementation brief (≤ 220 words) for this task: exact files, functions, data flow, edge cases, and how to verify.
 PROJECT CONTEXT:
 ${context}
 TASK: ${task.title}
 ${task.detail}
-Acceptance: ${task.acceptance}`;
+Acceptance: ${task.acceptance}${lastError ? `\nA PREVIOUS ATTEMPT FAILED with this error. Find the real cause and propose a different approach:\n${String(lastError).slice(-900)}` : ''}`;
 }
 
 function build(task, context, testCommand, lastError) {
@@ -106,18 +106,21 @@ ${lastError ? `\nPREVIOUS ATTEMPT FAILED VERIFICATION — fix this:\n${lastError
 When done, verify with: ${testCommand || '(a quick smoke run of what you changed)'}. Fix failures before finishing. Keep changes focused.`;
 }
 
-function review(context, testCommand) {
+function review(context, testCommand, plannedTasks = []) {
   return `You are the reviewer (lead engineer). Review this project for correctness, broken features vs the plan, crashes, security holes, and missing essentials. Run: ${testCommand || 'a smoke check'}.
 PROJECT CONTEXT:
 ${context}
-Return at most 5 issues that matter (skip nitpicks), each with concrete fix guidance for a cheaper model. ready=true only if a user could clone it and it works.`;
+${plannedTasks.length ? `\nPLANNED FEATURES (each must really work, not be stubbed):\n${plannedTasks.map(t => '- ' + t).join('\n')}\n` : ''}
+A planned feature that is missing, stubbed ("not implemented"), or only half working is a HIGH severity issue. Also flag README claims the code does not back up.
+Return at most 5 issues that matter (skip nitpicks), each with concrete fix guidance for a cheaper model. ready=true only if a user could clone it and EVERY planned feature works as documented; the project will not ship otherwise.`;
 }
 
 function polish(idea, runCommand, author) {
   return `Polish this project for its public GitHub launch:
 1. README.md: name + tagline, short pitch, feature list, quickstart (exact commands: ${runCommand}), usage examples, configuration, roadmap, "Built autonomously by DaAgent" credit line. Make it crisp and attractive (badges ok).
 2. LICENSE: MIT, copyright ${new Date().getFullYear()} ${author}.
-3. assets/logo.svg: a clean futuristic minimal logo (geometric, 2–3 colors) for "${idea.name}" if no logo exists; reference it at the top of the README.
+3. Make the README truthful and current: describe what really works, and delete any "status", "base scaffold", "work in progress" or "coming soon" wording.
+4. assets/logo.svg: a clean futuristic minimal logo (geometric, 2–3 colors) for "${idea.name}" if no logo exists; reference it at the top of the README.
 Do not change app code.`;
 }
 
