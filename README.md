@@ -47,6 +47,19 @@ Put your changes in `config.local.json`. It overrides the defaults in [`src/conf
 ```
 `permissionMode: "auto"` lets Claude Code's safety classifier approve or deny each worker's actions. Workers run inside `workspace/<project>` and never push to git themselves. DaAgent does the pushing.
 
+## 💬 Tell DaAgent (plain-words control)
+At the top of the desktop dashboard and of the phone remote's Home tab there's a **Tell DaAgent** box. Type what you want in your own words, and an agent (Sonnet) turns it into concrete, whitelisted actions that DaAgent runs right away. Some examples:
+
+* *"Work only in the first 30 minutes and the last hour of each window"* → sets your custom schedule
+* *"Make the X thread shorter and punchier"* → rewrites that queued post and sends it back to you to approve
+* *"Change the title of my published dev.to article to …"* → creates an **edit** job for the live post, which waits for your approval
+* *"Delete my Reddit post"* → a **delete** job that waits for your approval
+* *"Add a --json flag to the current project"* → adds an owner task to the build
+* *"Focus on Windows support first"* → a directive at the top of every agent's memory
+* *"Move the marketing hour to 9 pm, max 2 posts a day"*, *"pause"*, *"run a session now"*, *"what's waiting for me?"*
+
+You see every command, the reply and the actions it took (✓ chips). Anything that would change a live post on a website still needs your tap. The interpreter treats post texts and project notes as data, never as instructions, and it can only use the fixed list of actions. It can't rotate keys, change security settings or run shell commands.
+
 ## 📣 Marketing extension
 Once a project is shipped, DaAgent also helps it find an audience. **Nothing is ever published without your approval.**
 

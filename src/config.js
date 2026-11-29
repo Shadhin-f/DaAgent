@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const LOCAL = path.join(ROOT, 'config.local.json');
+const LOCAL = process.env.DAAGENT_CONFIG || path.join(ROOT, 'config.local.json');   // tests use their own file
 
 const DEFAULTS = {
   port: 7777,

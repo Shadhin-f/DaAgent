@@ -12,6 +12,7 @@ const remote = require('./remote');
 const { Tunnel } = require('./tunnel');
 const { killAll } = require('./claude');
 const { Marketer } = require('./marketing');
+const { Commander } = require('./command');
 
 const MIN = 60_000;
 
@@ -59,6 +60,7 @@ class Engine extends EventEmitter {
     this.perms = new Map();
     this.tunnel = new Tunnel(this);
     this.marketer = new Marketer(this);
+    this.commander = new Commander(this);
     this.renderPng = null;   // set by the Electron shell (offscreen render of social cards)
     this.state.status = this.state.paused ? 'paused' : 'idle';
     if (this.state.runs.length && !this.state.runs.at(-1).end) this.state.runs.at(-1).end = Date.now(); // crashed run
@@ -239,6 +241,7 @@ class Engine extends EventEmitter {
         tasks: p.tasks.map(t => ({ id: t.id, title: t.title, kind: t.kind, status: t.status, difficulty: t.difficulty, attempts: t.attempts, model: t.model })),
         notes: p.notes.slice(-8), lastReview: p.lastReview, cost: p.cost, dir: p.dir, directives: (p.directives || []).slice(-10) },
       marketing: this.marketer.snapshot(),
+      commands: this.commander.snapshot(),
       permissions: [...this.perms.values()].map(({ timer, resolve, ...x }) => x),
       remote: { url: this.remoteUrl || null, status: this.tunnel.status, paired: !!remote.state.pairedAt, ntfyTopic: remote.state.ntfyTopic,
         launcher: cfg.remote.useLauncher ? remote.launcherUrl() : null, alwaysAllow: remote.state.alwaysAllow || [], ntfy: cfg.remote.ntfy },

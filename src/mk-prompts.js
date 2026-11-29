@@ -89,6 +89,8 @@ function publish(post, img) {
 
 Platform: ${post.platform}
 Where: ${post.target}
+${post.kind === 'edit' ? `This is an EDIT of the owner's own already-published post: open ${post.parentUrl}, use the site's own Edit function and replace the content with EXACTLY the text below (and the title, if the site allows editing it). If the site cannot edit this post (e.g. X tweets, Hacker News after the edit window), do NOT publish anything new — report failed, reason error, note "site does not allow editing".` : ''}
+${post.kind === 'delete' ? `This is a DELETE of the owner's own published post: open ${post.parentUrl}, use the site's Delete/Remove function on THIS post only and confirm that one deletion. Do not touch anything else. Report status posted when it is deleted.` : ''}
 ${post.kind === 'reply' ? `This is a reply to a comment on the owner's own post. Open: ${post.parentUrl}\nFind the comment by ${post.inReplyTo?.author || 'the commenter'}: "${(post.inReplyTo?.comment || '').slice(0, 200)}" and reply to it.` : ''}
 ${post.title ? `Title: ${post.title}\n` : ''}Text (publish EXACTLY this, keep line breaks; for an X thread "---" lines separate tweets):
 """

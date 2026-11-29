@@ -22,6 +22,7 @@ function postedToday(ms, now, platform) {
 }
 function canPost(ms, cfg, post, now) {
   const m = cfg.marketing;
+  if (post.kind === 'edit' || post.kind === 'delete') return true;   // changes to your own posts don't count as new posts
   if (postedToday(ms, now) >= m.maxPostsPerDay) return false;
   const lim = post.kind === 'reply' ? m.maxRepliesPerDay : (m.perPlatformPerDay[post.platform] ?? 1);
   const d0 = dayStart(now);
@@ -241,7 +242,13 @@ class Marketer {
       }
       post.status = o.status === 'posted' ? 'posted' : (o.status === 'blocked' || reason === 'rules_forbid') ? 'blocked' : 'failed';
       post.note = o.note || ''; post.url = o.url || '';
-      if (post.status === 'posted') {
+      if (post.status === 'posted' && (post.kind === 'edit' || post.kind === 'delete')) {
+        post.postedAt = Date.now();
+        const orig = this.ms.posts.find(x => x.id === post.parentId);
+        if (orig && post.kind === 'edit') { orig.title = post.title; orig.body = post.body; orig.editedAt = Date.now(); }
+        if (orig && post.kind === 'delete') { orig.status = 'removed'; orig.removedAt = Date.now(); }
+        this.engine.notify(`✏️ ${post.kind === 'edit' ? 'Updated' : 'Deleted'} your ${post.platform} post`, `${post.project} · ${post.target}`, post.parentUrl);
+      } else if (post.status === 'posted') {
         post.postedAt = Date.now(); run.posted++;
         this.engine.notify(`✅ Published on ${post.platform}`, `${post.project} · ${post.target}\n${post.url || ''}`, post.url);
       } else this.log(`📣 ${post.platform} · ${post.target}: ${post.status} — ${post.note}`, 'warn');
@@ -251,7 +258,9 @@ class Marketer {
 
   handToOwner(post, dom) {
     post.status = 'manual';
-    post.note = `Claude in Chrome doesn't allow ${dom}. Tap OPEN & POST (text is pre-filled or copied), publish, then I POSTED IT.`;
+    post.note = post.kind === 'edit' || post.kind === 'delete'
+      ? `Claude in Chrome doesn't allow ${dom}. Tap OPEN & POST to open your post, ${post.kind === 'edit' ? 'paste the copied text into Edit' : 'delete it'}, then I POSTED IT.`
+      : `Claude in Chrome doesn't allow ${dom}. Tap OPEN & POST (text is pre-filled or copied), publish, then I POSTED IT.`;
     this.save(); this.engine.broadcast();
     require('./remote').push(`📣 Post on ${post.platform} yourself`, `${post.project} · ${post.target}: the browser agent can't open this site. Marketing → OPEN & POST.`, { priority: 3, route: 'promote' });
   }
@@ -316,6 +325,9 @@ class Marketer {
   markPosted(id, url) {
     const p = this.ms.posts.find(x => x.id === id); if (!p || ['posted', 'posting', 'skipped'].includes(p.status)) return false;
     p.status = 'posted'; p.postedAt = Date.now(); p.manual = true; p.note = '';
+    const orig = p.parentId && this.ms.posts.find(x => x.id === p.parentId);
+    if (orig && p.kind === 'edit') { orig.title = p.title; orig.body = p.body; orig.editedAt = Date.now(); }
+    if (orig && p.kind === 'delete') { orig.status = 'removed'; orig.removedAt = Date.now(); }
     if (/^https?:\/\/\S+$/i.test(String(url || '').trim())) p.url = String(url).trim().slice(0, 500);
     this.log(`✅ You published on ${p.platform} · ${p.target}`, 'result');
     this.save(); this.engine.broadcast(); return true;
@@ -324,7 +336,7 @@ class Marketer {
 
   snapshot() {
     const cfg = config.get().marketing;
-    const order = { approved: 0, posting: 0, manual: 1, login: 1, draft: 1, failed: 2, blocked: 2, posted: 3, skipped: 4 };
+    const order = { approved: 0, posting: 0, manual: 1, login: 1, draft: 1, failed: 2, blocked: 2, posted: 3, removed: 3, skipped: 4 };
     const posts = this.ms.posts.filter(p => p.status !== 'skipped' || Date.now() - p.createdAt < 2 * DAY)
       .sort((a, b) => order[a.status] - order[b.status] || (b.postedAt || b.createdAt) - (a.postedAt || a.createdAt)).slice(0, 60)
       .map(({ seen, ...p }) => ({ ...p, image: p.image ? path.basename(p.image) : null }));

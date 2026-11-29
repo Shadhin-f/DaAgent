@@ -3,10 +3,11 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const when = (t) => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const PL = { reddit: 'Reddit', x: 'X', hackernews: 'Hacker News', devto: 'dev.to', hashnode: 'Hashnode', producthunt: 'Product Hunt', github: 'GitHub', linkedin: 'LinkedIn', mastodon: 'Mastodon', bluesky: 'Bluesky', indiehackers: 'Indie Hackers', lobsters: 'Lobsters', forum: 'Forum', other: 'Web' };
-  const ST = { draft: 'needs approval', approved: 'queued', posting: 'publishing…', posted: 'published', failed: 'failed', blocked: 'blocked by rules', skipped: 'skipped', login: 'log in needed', manual: 'post it yourself' };
+  const ST = { draft: 'needs approval', approved: 'queued', posting: 'publishing…', posted: 'published', failed: 'failed', blocked: 'blocked by rules', skipped: 'skipped', login: 'log in needed', manual: 'post it yourself', removed: 'deleted' };
   const enc = encodeURIComponent;
   // one-tap compose links (text pre-filled where the site supports it)
   function shareUrl(p) {
+    if ((p.kind === 'edit' || p.kind === 'delete') && p.parentUrl) return p.parentUrl;
     const sub = (/r\/([A-Za-z0-9_]+)/.exec(p.target || '') || [])[1];
     const first = String(p.body || '').split(/\n-{3,}\n/)[0];
     switch (p.platform) {
@@ -61,7 +62,7 @@
     function card(p) {
       const ed = edits[p.id] || {}, editable = ['draft', 'failed', 'blocked', 'login', 'manual'].includes(p.status);
       const title = ed.title ?? p.title, body = ed.body ?? p.body;
-      const head = `<div class="pm-h"><span class="pm-pl pl-${esc(p.platform)}">${esc(PL[p.platform] || p.platform)}</span><b>${esc(p.target)}</b><span class="pm-st st-${p.status}">${p.kind === 'reply' ? 'reply · ' : ''}${ST[p.status] || p.status}</span></div>
+      const head = `<div class="pm-h"><span class="pm-pl pl-${esc(p.platform)}">${esc(PL[p.platform] || p.platform)}</span><b>${esc(p.target)}</b><span class="pm-st st-${p.status}">${p.kind === 'reply' ? 'reply · ' : p.kind === 'edit' ? 'edit · ' : p.kind === 'delete' ? 'DELETE · ' : ''}${ST[p.status] || p.status}</span></div>
         <div class="pm-sub">${esc(p.project)}${p.why ? ' · ' + esc(p.why) : ''}</div>`;
       const ctx = p.kind === 'reply' && p.inReplyTo ? `<div class="pm-quote"><b>${esc(p.inReplyTo.author || 'someone')}:</b> ${esc(p.inReplyTo.comment)}</div>` : '';
       const note = p.note && p.status !== 'posted' ? `<div class="pm-note">${esc(p.note)}</div>` : '';
@@ -78,7 +79,7 @@
            <div class="pm-acts"><input class="pm-in pm-url" data-f="url" placeholder="Post URL after publishing (optional)" value="${esc(ed.url || '')}"><button class="pm-btn primary" data-a="posted">I POSTED IT</button></div>`
         : p.status === 'login'
         ? `<div class="pm-acts">${LOGIN[p.platform] ? `<a class="pm-btn" href="${LOGIN[p.platform]}" target="_blank" rel="noopener">LOG IN ↗</a>` : ''}<button class="pm-btn primary" data-a="approve">RETRY</button><button class="pm-btn" data-a="copy">COPY</button><button class="pm-btn ghost" data-a="skip">SKIP</button></div>`
-        : `<div class="pm-acts"><button class="pm-btn primary" data-a="approve">${p.status === 'draft' ? 'APPROVE & PUBLISH' : 'RETRY'}</button><button class="pm-btn" data-a="save">SAVE</button><button class="pm-btn ghost" data-a="skip">SKIP</button></div>`;
+        : `<div class="pm-acts"><button class="pm-btn primary" data-a="approve">${p.status !== 'draft' ? 'RETRY' : p.kind === 'edit' ? 'APPROVE EDIT' : p.kind === 'delete' ? 'APPROVE DELETE' : 'APPROVE & PUBLISH'}</button><button class="pm-btn" data-a="save">SAVE</button><button class="pm-btn ghost" data-a="skip">SKIP</button></div>`;
       return `<div class="pm-card edit st-card-${p.status}" data-id="${p.id}">${head}${ctx}
         ${p.kind !== 'reply' && (p.title || ['reddit', 'hackernews', 'devto', 'hashnode', 'github', 'producthunt', 'indiehackers', 'lobsters', 'forum'].includes(p.platform)) ? `<input class="pm-in" data-f="title" value="${esc(title)}" placeholder="Title" maxlength="300">` : ''}
         <textarea class="pm-in" data-f="body" rows="${rows}">${esc(body)}</textarea>
@@ -91,7 +92,7 @@
       const c = M.config, posts = M.posts || [];
       const todo = posts.filter(p => ['manual', 'login', 'draft', 'failed', 'blocked'].includes(p.status));
       const queued = posts.filter(p => p.status === 'approved' || p.status === 'posting');
-      const done = posts.filter(p => p.status === 'posted');
+      const done = posts.filter(p => p.status === 'posted' || p.status === 'removed');
       const status = M.run ? `<b class="on">● LIVE</b> ${esc(M.run.reason || M.run.kind)} — until ${new Date(M.run.deadline).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
         : `${esc(M.decision?.reason || '—')}${M.decision?.nextAt ? ' · ' + when(M.decision.nextAt) : ''}`;
       const camp = (M.campaigns || []).map(k => {

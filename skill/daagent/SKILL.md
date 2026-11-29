@@ -42,6 +42,7 @@ curl -s $H -H 'Content-Type: application/json' -d '{"id":"<post id>","body":"<op
 curl -s $H -H 'Content-Type: application/json' -d '{"id":"<post id>"}' http://127.0.0.1:7777/api/mk/skip
 curl -s $H -H 'Content-Type: application/json' -d '{"mkStartHour":20,"mkMinutes":60,"mkEnabled":true}' http://127.0.0.1:7777/api/config
 ```
+Plain-words control (the same box as the dashboard/phone): `curl -s $H -H 'Content-Type: application/json' -d '{"text":"<what the user wants>"}' http://127.0.0.1:7777/api/command`. The reply and the actions taken appear in `/api/state` → `commands[0]`.
 Never approve a marketing post on the user's behalf. Show the draft and let them decide.
 
 Pending approvals are listed in `/api/state` under `permissions`. Only approve or deny one when the user says so explicitly. The phone remote is at `<tunnel>/m` (`remote.url` in state), and the stable launcher is at `remote.launcher`.

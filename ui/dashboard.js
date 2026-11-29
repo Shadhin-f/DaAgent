@@ -38,7 +38,7 @@ function render() {
   setStatus(st === 'marketing' ? 'working' : st, { working: 'WORKING', waiting: 'STANDBY', paused: 'PAUSED', idle: 'IDLE', marketing: 'MARKETING' }[st] || st.toUpperCase());
   $('#decision').textContent = S.run ? `${S.run.reason}` : mr ? `📣 Marketing: ${mr.reason || ''}` : (S.decision?.reason || '—');
   $('#btnRun').disabled = !!(S.run || mr);
-  promo.update(S);
+  promo.update(S); cmdBox.update(S);
   const nd = promo.count(); $('#mkBadge').hidden = !nd; $('#mkBadge').textContent = nd;
   $('#btnPause').textContent = S.paused ? '▶ RESUME' : '⏸ PAUSE';
   $('#lgZone').textContent = S.config.scheduleMode === 'custom' ? 'your work slots' : 'last hour zone';
@@ -272,6 +272,7 @@ async function openRemote() {
 $('#btnRemote').onclick = openRemote;
 const slotEd = SlotEditor($('#slotEditor'), { post });
 const promo = PromotePanel($('#promote'), { post });
+const cmdBox = CommandBox($('#cmd'), { post, compact: false });
 const openMk = () => { $('#mkView').hidden = false; try { localStorage.setItem('da_mk', '1'); } catch { } };
 const closeMk = () => { $('#mkView').hidden = true; try { localStorage.removeItem('da_mk'); } catch { } };
 $('#btnMk').onclick = () => ($('#mkView').hidden ? openMk() : closeMk());

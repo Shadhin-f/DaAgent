@@ -36,7 +36,7 @@
 .pm-foot { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
 .pm-foot a { color: var(--cyan); }
 .pm-foot span { flex: 1; }
-.pm-camp img { width: 100%; border-radius: 8px; }
+.pm-camp img { width: 100%; max-width: 360px; aspect-ratio: 1200 / 630; object-fit: cover; border-radius: 8px; }
 .pm-camp p { margin: 0; font-size: 13px; }
 .pm-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .pm-chips span { font-size: 11px; border: 1px solid rgba(0, 229, 255, .2); border-radius: 999px; padding: 3px 9px; color: #cfe8f5; }

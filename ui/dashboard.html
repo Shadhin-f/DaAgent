@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="dashboard.css">
 <link rel="stylesheet" href="slots.css">
 <link rel="stylesheet" href="promote.css">
+<link rel="stylesheet" href="command.css">
 </head>
 <body>
 <div class="bg-grid"></div>
@@ -71,6 +72,10 @@
 <div id="permToast" class="perm-toast" hidden></div>
 
 <main class="grid">
+  <section class="panel cmdp">
+    <div class="ph"><h2>💬 Tell DaAgent</h2><span class="hint">plain words → schedule, posts, project, settings · live posts still need your approval</span></div>
+    <div id="cmd"></div>
+  </section>
   <section class="panel flow">
     <div class="ph"><h2>Agent Flow</h2><span class="hint" id="flowHint">pipeline</span></div>
     <svg id="flowSvg" viewBox="0 0 1000 285" preserveAspectRatio="xMidYMid meet"></svg>
@@ -152,6 +157,7 @@
 
 <script src="slots.js"></script>
 <script src="promote.js"></script>
+<script src="command.js"></script>
 <script src="dashboard.js"></script>
 </body>
 </html>

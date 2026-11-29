@@ -141,7 +141,7 @@ function render(prev) {
   const u = S.usage || {}, tot = ['opus', 'sonnet', 'haiku'].reduce((s, t) => s + (u[t]?.cost || 0), 0);
   $('#mix').innerHTML = ['opus', 'sonnet', 'haiku'].map(t => `<div class="mixrow m-${t}"><span>${t.toUpperCase()}</span><div class="bar"><i style="width:${tot ? (u[t]?.cost || 0) / tot * 100 : 0}%"></i></div><b>${u[t]?.calls || 0} · ${k(u[t]?.output)}</b></div>`).join('');
 
-  renderApprovals(prev); renderBuild(); renderControl(); promo.update(S); tick();
+  renderApprovals(prev); renderBuild(); renderControl(); promo.update(S); cmdBox.update(S); tick();
 }
 
 function renderApprovals(prev) {
@@ -185,6 +185,7 @@ function renderBuild() {
 
 const slotEd = SlotEditor($('#slotEditor'), { post, toast });
 const promo = PromotePanel($('#promote'), { post, toast });
+const cmdBox = CommandBox($('#cmd'), { post, toast, compact: true });
 function renderControl() {
   const c = S.config;
   slotEd.update(S);
@@ -221,7 +222,6 @@ $('#bPause').onclick = () => post(S?.paused ? '/api/resume' : '/api/pause').then
 $('#bAbort').onclick = () => { if (confirm('Stop the current session now? Work so far is committed.')) post('/api/abort').then(() => toast('Stopping…')); };
 $('#bSkip').onclick = async () => { if (!confirm('Shelve the current project? DaAgent will invent a new one next session.')) return; const r = await post('/api/skip-project'); toast(r?.ok ? 'Project shelved' : 'Only possible while no session is running'); };
 $('#bUnpair').onclick = async () => { if (!confirm('Unpair this phone?')) return; await post('/api/unpair'); showPair(); };
-$('#dirSend').onclick = async () => { const v = $('#dirIn').value.trim(); if (!v) return; if (await post('/api/directive', { text: v })) { $('#dirIn').value = ''; toast('📣 Directive sent to the agents'); } };
 $('#ideaSend').onclick = async () => { const v = $('#ideaIn').value.trim(); if (!v) return; if (await post('/api/idea', { text: v })) { $('#ideaIn').value = ''; toast('💡 Idea added'); } };
 $('#segMode').onclick = (e) => { const b = e.target.closest('button'); if (b) post('/api/config', { approvalMode: b.dataset.v }).then(() => toast(b.dataset.v === 'remote' ? 'Agents will ask you before risky actions' : 'Safety classifier decides automatically')); };
 document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {

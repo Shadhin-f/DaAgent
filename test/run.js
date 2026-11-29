@@ -3,6 +3,7 @@
 const assert = require('assert');
 process.env.DAAGENT_DATA = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'daagent-test-'));
 process.env.DAAGENT_PORT = '7799';
+process.env.DAAGENT_CONFIG = require('path').join(process.env.DAAGENT_DATA, 'config.test.json');   // never touch your real settings
 const { decide, normalizeSlots } = require('../src/scheduler');
 const { route, needsBrief } = require('../src/router');
 const { WindowTracker, refineWithLimits } = require('../src/windows');
@@ -245,6 +246,40 @@ console.log('approvals');
     t('sites the browser extension blocks are handed to you, no agent call', () => { assert.equal(r1.status, 'manual'); assert.equal(calls, 1, 'only the dev.to post used the agent'); });
     t('logged-out site -> "log in needed", other posts keep going', () => { assert.equal(x1.status, 'login'); assert.ok(m.approve('x1')); assert.equal(x1.status, 'approved'); });
     t('"I posted it" marks a manual post published', () => { assert.ok(m.markPosted('r1', 'https://reddit.com/r/ClaudeAI/comments/x')); assert.equal(r1.status, 'posted'); assert.equal(r1.url, 'https://reddit.com/r/ClaudeAI/comments/x'); });
+  }
+  console.log('commands (Tell DaAgent)');
+  {
+    const cmd = e.commander, cfgm = require('../src/config');
+    t('tests never write your real config', () => assert.ok(!require('fs').existsSync(require('path').join(cfgm.ROOT, 'config.local.json')) || process.env.DAAGENT_CONFIG.includes('daagent-test-')));
+    t('set_schedule: "first 30 min and last hour"', () => {
+      cmd.exec({ type: 'set_schedule', mode: 'custom', slots: [[240, 300], [0, 30]] });
+      assert.equal(cfgm.get().schedule.mode, 'custom'); assert.deepEqual(cfgm.get().schedule.slots, [[0, 30], [240, 300]]);
+    });
+    t('set_settings: marketing hour + max posts, values clamped', () => {
+      cmd.exec({ type: 'set_settings', settings: { mkStartHour: 21, mkMaxPosts: 99 } });
+      assert.equal(cfgm.get().marketing.startHour, 21); assert.equal(cfgm.get().marketing.maxPostsPerDay, 10);
+    });
+    const m = e.marketer;
+    m.ms.posts.push({ id: 'q1', projectId: 'a', project: 'Skillproof', kind: 'post', platform: 'x', target: '#oss', title: '', body: 'old', status: 'approved', createdAt: Date.now() });
+    t('edit_post on a queued post rewrites it and sends it back for your OK', () => {
+      cmd.exec({ type: 'edit_post', post_id: 'q1', body: 'new shorter text' });
+      const p = m.ms.posts.find(x => x.id === 'q1'); assert.equal(p.body, 'new shorter text'); assert.equal(p.status, 'draft');
+    });
+    m.ms.posts.push({ id: 'pub1', projectId: 'a', project: 'Skillproof', kind: 'post', platform: 'devto', target: '#cli', title: 'Old title', body: 'b', status: 'posted', url: 'https://dev.to/x/y', postedAt: Date.now() });
+    t('edit_published creates an edit job that waits for approval', () => {
+      cmd.exec({ type: 'edit_published', post_id: 'pub1', title: 'New title', body: 'b2' });
+      const j = m.ms.posts.find(x => x.parentId === 'pub1'); assert.equal(j.kind, 'edit'); assert.equal(j.status, 'draft'); assert.equal(j.parentUrl, 'https://dev.to/x/y');
+      assert.throws(() => cmd.exec({ type: 'edit_published', post_id: 'q1', body: 'x' }), /not published/);
+    });
+    t('unknown / malformed actions are rejected', () => {
+      assert.throws(() => cmd.exec({ type: 'rotate_key' }), /unknown/);
+      assert.throws(() => cmd.exec({ type: 'set_schedule', slots: [[0, 2]] }), /no valid slots/);
+    });
+    t('add_task appends an owner task to the current project', () => {
+      e.state.current.tasks = [{ id: 'T1', title: 'x', kind: 'build', status: 'done' }]; e.state.current.phase = 'build';
+      cmd.exec({ type: 'add_task', title: 'Add --json flag', detail: 'Print results as JSON', difficulty: 2 });
+      const u = e.state.current.tasks.at(-1); assert.equal(u.id, 'U1'); assert.equal(u.status, 'pending'); assert.equal(u.kind, 'build');
+    });
   }
   t('social card escapes text', () => { const s = socialCard({ name: '<b>', tagline: 'a & b', repoUrl: 'https://github.com/x/y' }); assert.ok(s.includes('&lt;b&gt;') && s.includes('a &amp; b')); });
 

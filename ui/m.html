@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="m.css">
 <link rel="stylesheet" href="slots.css">
 <link rel="stylesheet" href="promote.css">
+<link rel="stylesheet" href="command.css">
 </head>
 <body>
 <div class="bg"></div>
@@ -43,6 +44,10 @@
         <div class="hero-st" id="heroSt">STANDBY</div>
         <div class="hero-time" id="heroTime">--:--</div>
         <div class="hero-sub" id="heroSub">—</div>
+      </div>
+      <div class="card cmd-card">
+        <div class="lbl">💬 TELL DAAGENT</div>
+        <div id="cmd"></div>
       </div>
       <div class="actions">
         <button class="btn primary" id="bRun">▶ RUN NOW</button>
@@ -110,12 +115,6 @@
     <!-- CONTROL -->
     <section class="view" id="v-control">
       <div class="card">
-        <div class="lbl">TELL THE AGENTS</div>
-        <textarea id="dirIn" rows="3" maxlength="500" placeholder="e.g. Make it a CLI first, skip the web UI. Add Windows install docs."></textarea>
-        <button class="btn primary wide" id="dirSend">SEND DIRECTIVE</button>
-        <p class="hint">Directives go into every agent's memory for the current project. With no project running, they seed the next idea.</p>
-      </div>
-      <div class="card">
         <div class="lbl">IDEA INBOX</div>
         <div class="row"><input id="ideaIn" maxlength="300" placeholder="Seed an idea for a future project"><button class="btn" id="ideaSend">ADD</button></div>
         <div id="inbox" class="list"></div>
@@ -165,6 +164,7 @@
 <div id="toast" class="toast"></div>
 <script src="slots.js"></script>
 <script src="promote.js"></script>
+<script src="command.js"></script>
 <script src="m.js"></script>
 </body>
 </html>
