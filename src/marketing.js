@@ -34,9 +34,13 @@ function decideMarketing({ now, cfg, ms, registry, limits, busy, paused, lastUse
   const m = cfg.marketing, s = cfg.schedule;
   if (!m.enabled) return { action: 'wait', reason: 'Marketing is off' };
   if (paused) return { action: 'wait', reason: 'Paused by you' };
+  if (limits && limits.status === 'rejected' && limits.fiveHourResetsAt > now) return { action: 'wait', reason: 'Claude usage limit reached', nextAt: limits.fiveHourResetsAt };
+  // you approved it -> publish right away (small, browser-only job; runs even during a build session)
+  const browserDown = (ms.browserDownUntil || 0) > now;   // Brave/extension wasn't reachable: retry later, don't burn posts
+  const ready = browserDown ? [] : ms.posts.filter(p => p.status === 'approved' && canPost(ms, cfg, p, now));
+  if (m.postWhenApproved && ready.length) return { action: 'run', kind: 'publish', reason: `Publishing ${ready.length} approved post${ready.length > 1 ? 's' : ''}`, deadline: now + Math.min(30, 8 + 6 * ready.length) * MIN };
   if (busy) return { action: 'wait', reason: 'A build session is running' };
   if (limits) {
-    if (limits.status === 'rejected' && limits.fiveHourResetsAt > now) return { action: 'wait', reason: 'Claude usage limit reached', nextAt: limits.fiveHourResetsAt };
     if (limits.sevenDay != null && limits.sevenDay >= s.weeklyCap) return { action: 'wait', reason: 'Weekly quota protection' };
     if (limits.fiveHour != null && limits.fiveHour >= s.fiveHourCapToStart && limits.fiveHourResetsAt > now) return { action: 'wait', reason: 'This 5h window is nearly used — leaving it to you', nextAt: limits.fiveHourResetsAt };
   }
@@ -48,9 +52,6 @@ function decideMarketing({ now, cfg, ms, registry, limits, busy, paused, lastUse
   const doneToday = ms.sessions.some(x => x.kind === 'daily' && x.start >= dayStart(now));
   const promotable = (registry || []).some(r => r.repoUrl && r.status === 'shipped');
   if (promotable && !doneToday && now >= start) return { action: 'run', kind: 'daily', reason: 'Daily marketing hour', deadline: now + m.minutes * MIN };
-  const browserDown = (ms.browserDownUntil || 0) > now;   // Brave/extension wasn't reachable: retry later, don't burn posts
-  const ready = browserDown ? [] : ms.posts.filter(p => p.status === 'approved' && canPost(ms, cfg, p, now));
-  if (m.postWhenApproved && ready.length) return { action: 'run', kind: 'publish', reason: `Publishing ${ready.length} approved post${ready.length > 1 ? 's' : ''}`, deadline: now + Math.min(30, 8 + 6 * ready.length) * MIN };
   if (!promotable) return { action: 'wait', reason: 'Nothing shipped yet to promote' };
   return { action: 'wait', reason: doneToday ? 'Today\'s marketing hour is done' : 'Daily marketing hour later today', nextAt: doneToday ? start + DAY : start };
 }
@@ -79,6 +80,12 @@ class Marketer {
     this.ms = { ...structuredClone(DEFAULT), ...store.load('marketing', {}) };
     this.run = null; this.decision = null;
     for (const p of this.ms.posts) if (p.status === 'posting') p.status = 'approved';   // crashed mid-post
+    this.ms.blockedPlatforms ||= { reddit: 'reddit.com' };   // Claude in Chrome refuses these sites -> you post them with one tap
+    for (const p of this.ms.posts) {
+      if (p.status === 'blocked' && /log ?in|logged/i.test(p.note || '')) { p.status = 'login'; p.note = `Log in to ${p.platform} in Brave, then press RETRY.`; }
+      if (/Waiting for Brave/.test(p.note || '')) p.note = '';
+    }
+    this.ms.browserDownUntil = 0;
   }
   save() { clearTimeout(this._t); this._t = setTimeout(() => store.save('marketing', this.ms), 300); }
   log(t, l = 'info', x) { this.engine.log(t, l, x); }
@@ -106,11 +113,12 @@ class Marketer {
 
   // ---------- session
   async session(kind, deadline, reason) {
-    if (this.run || this.engine.run) return;
+    if (this.run || (this.engine.run && kind !== 'publish')) return;
     const cfg = config.get();
+    const solo = !this.engine.run;            // publishing alongside a build: leave the build's status alone
     fs.mkdirSync(path.join(config.WORKSPACE, '_lab'), { recursive: true });
     const run = this.run = { id: uid(), kind, start: Date.now(), deadline, hardDeadline: deadline + 3 * MIN, calls: 0, posted: 0, drafted: 0, reason };
-    this.engine.state.status = 'marketing'; this.engine.emit('working', true);
+    if (solo) { this.engine.state.status = 'marketing'; this.engine.emit('working', true); }
     this.log(`📣 Marketing session (${kind}) — ${reason}, until ${new Date(deadline).toLocaleTimeString()}`, 'notify');
     this.engine.broadcast();
     let end = 'done';
@@ -137,8 +145,11 @@ class Marketer {
       run.end = Date.now(); run.endReason = end;
       this.ms.sessions.push({ kind, start: run.start, end: run.end, posted: run.posted, drafted: run.drafted, endReason: end });
       if (this.ms.sessions.length > 200) this.ms.sessions.shift();
-      this.run = null; this.engine.activity = null; this.engine.stopRequested = false;
-      this.engine.state.status = this.engine.state.paused ? 'paused' : 'waiting'; this.engine.emit('working', false);
+      this.run = null;
+      if (!this.engine.run) {
+        this.engine.activity = null; this.engine.stopRequested = false;
+        this.engine.state.status = this.engine.state.paused ? 'paused' : 'waiting'; this.engine.emit('working', false);
+      }
       store.save('marketing', this.ms);
       if (kind === 'daily' || run.posted) this.log(`📣 Marketing session done — ${run.drafted} drafts, ${run.posted} published · ${end}`, 'notify');
       this.engine.broadcast();
@@ -195,14 +206,30 @@ class Marketer {
     for (;;) {
       const post = this.ms.posts.find(x => x.status === 'approved' && canPost(this.ms, cfg, x, Date.now()));
       if (!post || this.left(run) < 4 * MIN || this.engine.stopRequested) return;
+      if (this.ms.blockedPlatforms[post.platform]) {          // known: the browser extension won't open this site
+        this.handToOwner(post, this.ms.blockedPlatforms[post.platform]); continue;
+      }
       post.status = 'posting'; this.engine.broadcast();
       const img = post.image && fs.existsSync(post.image) ? post.image : null;
       let r;
       try {
         r = await this.call(run, { label: `Publishing to ${post.platform} · ${post.target}`, model: 'sonnet', tools: 'none', chrome: true, schema: MP.S.post, timeoutMs: 9 * MIN, prompt: MP.publish(post, img) });
       } catch (e) { post.status = 'approved'; this.save(); throw e; }
-      const o = r.structured || { status: 'failed', note: r.error || 'no result' };
-      if (o.status !== 'posted' && /extension|not connected|could ?n[o']t connect|no (connected )?browser|browser (is )?(closed|not)/i.test(o.note || '')) {
+      const o = r.structured || { status: 'failed', reason: /connect|extension/i.test(r.error || '') ? 'browser_unavailable' : 'error', note: r.error || 'no result' };
+      const reason = o.reason || (o.status === 'posted' ? 'ok' : 'error');
+      if (o.status !== 'posted' && reason === 'site_blocked') {
+        const dom = (/([a-z0-9-]+\.(?:com|org|io|to|net|social|app))/i.exec(o.note || '') || [])[1] || post.platform;
+        this.ms.blockedPlatforms[post.platform] = dom;
+        this.log(`📣 ${post.platform}: the browser extension blocks ${dom} — handed to you to post with one tap`, 'warn');
+        this.handToOwner(post, dom); continue;
+      }
+      if (o.status !== 'posted' && reason === 'login_required') {
+        post.status = 'login'; post.note = `Log in to ${post.platform} in Brave, then press RETRY.`;
+        this.log(`📣 ${post.platform}: not logged in — log in once in Brave, then RETRY`, 'warn');
+        this.engine.notify(`🔑 Log in to ${post.platform} in Brave`, `Your ${post.platform} post is ready, but Brave isn't logged in there. Log in once, then tap RETRY in Marketing.`);
+        this.save(); this.engine.broadcast(); continue;
+      }
+      if (o.status !== 'posted' && reason === 'browser_unavailable') {
         // the browser wasn't available (closed, asleep, extension off): keep the post approved and retry in 30 min
         post.status = 'approved'; post.note = 'Waiting for Brave with the Claude extension — will retry';
         this.ms.browserDownUntil = Date.now() + 30 * MIN; this.save(); this.engine.broadcast();
@@ -212,7 +239,7 @@ class Marketer {
         } else this.log('🌐 Brave/Claude extension not reachable — approved posts will retry in 30 min', 'warn');
         return;
       }
-      post.status = o.status === 'posted' ? 'posted' : o.status === 'blocked' ? 'blocked' : 'failed';
+      post.status = o.status === 'posted' ? 'posted' : (o.status === 'blocked' || reason === 'rules_forbid') ? 'blocked' : 'failed';
       post.note = o.note || ''; post.url = o.url || '';
       if (post.status === 'posted') {
         post.postedAt = Date.now(); run.posted++;
@@ -220,6 +247,13 @@ class Marketer {
       } else this.log(`📣 ${post.platform} · ${post.target}: ${post.status} — ${post.note}`, 'warn');
       this.save(); this.engine.broadcast();
     }
+  }
+
+  handToOwner(post, dom) {
+    post.status = 'manual';
+    post.note = `Claude in Chrome doesn't allow ${dom}. Tap OPEN & POST (text is pre-filled or copied), publish, then I POSTED IT.`;
+    this.save(); this.engine.broadcast();
+    require('./remote').push(`📣 Post on ${post.platform} yourself`, `${post.project} · ${post.target}: the browser agent can't open this site. Marketing → OPEN & POST.`, { priority: 3, route: 'promote' });
   }
 
   async checkReplies(run) {
@@ -260,7 +294,8 @@ class Marketer {
 
   // ---------- owner actions
   approve(id, edit = {}) {
-    const p = this.ms.posts.find(x => x.id === id); if (!p || !['draft', 'failed', 'blocked'].includes(p.status)) return false;
+    const p = this.ms.posts.find(x => x.id === id); if (!p || !['draft', 'failed', 'blocked', 'login', 'manual'].includes(p.status)) return false;
+    if (p.status === 'manual') delete this.ms.blockedPlatforms[p.platform];   // explicit retry: let the agent try that site again
     if (typeof edit.title === 'string') p.title = edit.title.slice(0, 300);
     if (typeof edit.body === 'string' && edit.body.trim()) p.body = edit.body.slice(0, 40000);
     p.status = 'approved'; p.approvedAt = Date.now(); p.note = ''; this.ms.browserDownUntil = 0;   // owner is around: try right away
@@ -273,16 +308,23 @@ class Marketer {
     p.status = 'skipped'; this.save(); this.engine.broadcast(); return true;
   }
   edit(id, edit = {}) {
-    const p = this.ms.posts.find(x => x.id === id); if (!p || !['draft', 'approved', 'failed', 'blocked'].includes(p.status)) return false;
+    const p = this.ms.posts.find(x => x.id === id); if (!p || !['draft', 'approved', 'failed', 'blocked', 'login', 'manual'].includes(p.status)) return false;
     if (typeof edit.title === 'string') p.title = edit.title.slice(0, 300);
     if (typeof edit.body === 'string' && edit.body.trim()) p.body = edit.body.slice(0, 40000);
+    this.save(); this.engine.broadcast(); return true;
+  }
+  markPosted(id, url) {
+    const p = this.ms.posts.find(x => x.id === id); if (!p || ['posted', 'posting', 'skipped'].includes(p.status)) return false;
+    p.status = 'posted'; p.postedAt = Date.now(); p.manual = true; p.note = '';
+    if (/^https?:\/\/\S+$/i.test(String(url || '').trim())) p.url = String(url).trim().slice(0, 500);
+    this.log(`✅ You published on ${p.platform} · ${p.target}`, 'result');
     this.save(); this.engine.broadcast(); return true;
   }
   forget(projectId) { const c = this.ms.campaigns[projectId]; if (c) { c.researchedAt = 0; this.save(); } }
 
   snapshot() {
     const cfg = config.get().marketing;
-    const order = { approved: 0, posting: 0, draft: 1, failed: 2, blocked: 2, posted: 3, skipped: 4 };
+    const order = { approved: 0, posting: 0, manual: 1, login: 1, draft: 1, failed: 2, blocked: 2, posted: 3, skipped: 4 };
     const posts = this.ms.posts.filter(p => p.status !== 'skipped' || Date.now() - p.createdAt < 2 * DAY)
       .sort((a, b) => order[a.status] - order[b.status] || (b.postedAt || b.createdAt) - (a.postedAt || a.createdAt)).slice(0, 60)
       .map(({ seen, ...p }) => ({ ...p, image: p.image ? path.basename(p.image) : null }));
@@ -293,7 +335,8 @@ class Marketer {
         card: c.card ? path.basename(c.card) : c.cardSvg ? path.basename(c.cardSvg) : null,
         channels: (c.channels || []).filter(x => x.self_promo !== 'not_allowed').sort((a, b) => b.fit - a.fit).slice(0, 10), stats: c.stats.slice(-30),
         posted: this.ms.posts.filter(p => p.projectId === c.id && p.status === 'posted').length })),
-      posts, counts: Object.fromEntries(['draft', 'approved', 'posted', 'failed'].map(s => [s, this.ms.posts.filter(p => p.status === s).length]))
+      blocked: this.ms.blockedPlatforms,
+      posts, counts: Object.fromEntries(['draft', 'approved', 'posted', 'failed', 'login', 'manual'].map(s => [s, this.ms.posts.filter(p => p.status === s).length]))
     };
   }
 }

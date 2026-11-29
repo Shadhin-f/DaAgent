@@ -119,6 +119,7 @@ function startServer(engine, hooks = {}) {
         case '/api/mk/run': return json(res, 200, { ok: engine.marketNow() });
         case '/api/mk/approve': return json(res, 200, { ok: engine.marketer.approve(String(b.id), b) });
         case '/api/mk/skip': return json(res, 200, { ok: engine.marketer.skip(String(b.id)) });
+        case '/api/mk/posted': return json(res, 200, { ok: engine.marketer.markPosted(String(b.id), b.url) });
         case '/api/mk/edit': return json(res, 200, { ok: engine.marketer.edit(String(b.id), b) });
         case '/api/mk/research': engine.marketer.forget(String(b.projectId)); engine.broadcast(); return json(res, 200, { ok: true });
         case '/api/config': {

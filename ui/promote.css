@@ -50,3 +50,8 @@
 .pm .tog::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--dim); transition: left .2s; }
 .pm .tog:checked { background: rgba(182, 255, 59, .25); border-color: var(--lime); }
 .pm .tog:checked::after { left: 25px; background: var(--lime); }
+.st-login { color: var(--amber); } .st-manual { color: var(--cyan); }
+.pm-card.st-card-manual { border-color: rgba(0, 229, 255, .45); }
+.pm-card.st-card-login { border-color: rgba(255, 176, 32, .45); }
+a.pm-btn { text-decoration: none; text-align: center; display: inline-flex; align-items: center; justify-content: center; }
+.pm-url { flex: 1; min-width: 160px; font-size: 13px; padding: 8px 10px; }

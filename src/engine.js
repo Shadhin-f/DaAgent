@@ -278,7 +278,12 @@ class Engine extends EventEmitter {
     this.lastTickAt = now;
     let block, lastUserTs;
     try { ({ block, lastUserTs } = this.computeWindow(now)); } catch (e) { this.log('Window scan error: ' + e.message, 'warn'); }
-    if (this.run || this.marketer.run) { this.broadcast(); return; }
+    if (this.marketer.run) { this.broadcast(); return; }
+    if (this.run) {   // a build is running: approved posts still go out right away
+      const md = this.marketer.decide(now, { limits: this.state.limits, busy: true, paused: this.state.paused, lastUserTs });
+      if (md.action === 'run' && md.kind === 'publish') this.marketer.session('publish', md.deadline, md.reason);
+      this.broadcast(); return;
+    }
     // Transcripts only estimate the window. While one is open, a tiny Haiku probe reads the CLI's
     // authoritative rate-limit info (exact reset time + utilization). Never opens a window by itself.
     const L = this.state.limits;
@@ -310,7 +315,7 @@ class Engine extends EventEmitter {
   }
 
   runNow() {
-    if (this.run || this.marketer.run) return false;
+    if (this.run || this.marketer.run?.kind === 'daily') return false;
     const cfg = config.get();
     this.state.paused = false;
     const L = this.state.limits;
@@ -330,7 +335,7 @@ class Engine extends EventEmitter {
   addIdea(text) { if (!text?.trim()) return; this.state.inbox.push(text.trim().slice(0, 300)); this.save(); this.broadcast(); this.log(`Idea added to inbox: ${text}`, 'info'); }
 
   async startRun(reason, deadline, mode, slot) {
-    if (this.run || this.marketer.run) return;
+    if (this.run || this.marketer.run?.kind === 'daily') return;
     const cfg = config.get();
     const run = this.run = { id: Date.now().toString(36), start: Date.now(), deadline, hardDeadline: deadline + cfg.schedule.graceMinutes * MIN, mode, reason, slot: slot || undefined, tasksDone: 0, calls: 0, cost: 0 };
     this.state.runs.push(run); if (this.state.runs.length > 200) this.state.runs.shift();

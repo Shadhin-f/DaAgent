@@ -35,7 +35,8 @@ const S = {
   },
   post: {
     type: 'object', required: ['status'],
-    properties: { status: { type: 'string', enum: ['posted', 'failed', 'blocked'] }, url: { type: 'string' }, note: { type: 'string' } }
+    properties: { status: { type: 'string', enum: ['posted', 'failed', 'blocked'] },
+      reason: { type: 'string', enum: ['ok', 'login_required', 'site_blocked', 'rules_forbid', 'browser_unavailable', 'error'] }, url: { type: 'string' }, note: { type: 'string' } }
   },
   replies: {
     type: 'object', required: ['replies'],
@@ -95,7 +96,8 @@ ${post.body}
 """
 ${post.link ? `Link: ${post.link}\n` : ''}${img ? `Image to attach if the platform/format supports images: ${img}\n` : ''}
 Steps: open a NEW tab, go to the right place, check you are logged in as the owner, quickly check the community's posting rules allow this post (if they clearly forbid it, do NOT post — report blocked), make sure the owner hasn't already posted the same thing there, then publish and capture the URL of the published post. For github awesome-list PRs: fork/edit the list's README in the web UI adding the entry in the right section, and open the PR with the given title/description.
-Hard limits: publish ONLY this one item. Never type passwords or 2FA codes, never create accounts, never change settings, never like/upvote/follow/DM, never post anything else, never solve CAPTCHAs. If login, a CAPTCHA, an error or anything unexpected appears — stop and report failed with a note. Close the tab you opened when done.`;
+Hard limits: publish ONLY this one item. Never type passwords or 2FA codes, never create accounts, never change settings, never like/upvote/follow/DM, never post anything else, never solve CAPTCHAs. If login, a CAPTCHA, an error or anything unexpected appears — stop and report failed with a note. Close the tab you opened when done.
+Always set "reason": ok (published) · login_required (the site shows you are logged out / asks to log in) · site_blocked (the browser tool itself refuses to open or act on the site, e.g. "not allowed due to safety restrictions" — name the domain in the note) · rules_forbid (community rules forbid this post) · browser_unavailable (browser tools missing or the extension can't be reached at all) · error (anything else).`;
 }
 
 function checkReplies(post, cfg) {

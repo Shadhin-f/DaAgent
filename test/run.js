@@ -226,6 +226,26 @@ console.log('approvals');
     assert.ok(!m.approve('d1'), 'cannot approve twice');
     assert.ok(m.skip('d1')); assert.equal(p.status, 'skipped');
   });
+  t('approved posts publish instantly: during a build and while you are using Claude', () => {
+    const ms = empty(); ms.sessions.push({ kind: 'daily', start: at(9) }); ms.posts.push({ id: '3', platform: 'x', kind: 'post', status: 'approved' });
+    assert.equal(decideMarketing({ now: at(10), cfg: mcfg, ms, registry: reg, busy: true }).kind, 'publish');
+    assert.equal(decideMarketing({ now: at(10), cfg: mcfg, ms, registry: reg, lastUserTs: at(10) - MIN }).kind, 'publish');
+    assert.equal(decideMarketing({ now: at(10), cfg: mcfg, ms, registry: reg, limits: { status: 'rejected', fiveHourResetsAt: at(12) } }).action, 'wait', 'hard usage limit still respected');
+  });
+  {
+    const m = e.marketer;
+    m.ms.blockedPlatforms = { reddit: 'reddit.com' };
+    m.ms.posts.push({ id: 'r1', projectId: 'a', project: 'Skillproof', kind: 'post', platform: 'reddit', target: 'r/ClaudeAI', title: 't', body: 'b', status: 'approved', createdAt: Date.now() });
+    m.ms.posts.push({ id: 'x1', projectId: 'a', project: 'Skillproof', kind: 'post', platform: 'devto', target: '#cli', title: 't', body: 'b', status: 'approved', createdAt: Date.now() });
+    let calls = 0; const orig = m.call;
+    m.call = async () => { calls++; return { structured: { status: 'failed', reason: 'login_required', note: 'logged out' } }; };
+    await m.publishApproved({ deadline: Date.now() + 20 * MIN, hardDeadline: Date.now() + 25 * MIN, posted: 0 });
+    m.call = orig;
+    const r1 = m.ms.posts.find(x => x.id === 'r1'), x1 = m.ms.posts.find(x => x.id === 'x1');
+    t('sites the browser extension blocks are handed to you, no agent call', () => { assert.equal(r1.status, 'manual'); assert.equal(calls, 1, 'only the dev.to post used the agent'); });
+    t('logged-out site -> "log in needed", other posts keep going', () => { assert.equal(x1.status, 'login'); assert.ok(m.approve('x1')); assert.equal(x1.status, 'approved'); });
+    t('"I posted it" marks a manual post published', () => { assert.ok(m.markPosted('r1', 'https://reddit.com/r/ClaudeAI/comments/x')); assert.equal(r1.status, 'posted'); assert.equal(r1.url, 'https://reddit.com/r/ClaudeAI/comments/x'); });
+  }
   t('social card escapes text', () => { const s = socialCard({ name: '<b>', tagline: 'a & b', repoUrl: 'https://github.com/x/y' }); assert.ok(s.includes('&lt;b&gt;') && s.includes('a &amp; b')); });
 
   console.log(`\n${pass} passed, ${fail} failed`);
