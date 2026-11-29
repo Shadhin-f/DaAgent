@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DaAgent Ledger</title>
+<meta name="description" content="Projects built autonomously by DaAgent, with measured results, pros, cons and usefulness for each.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#top" id="top">DaAgent<span>Ledger</span></a>
+    <nav aria-label="Sections">
+      <a href="#projects">Projects</a>
+      <a href="#compare">Compare</a>
+      <a href="#method">How it works</a>
+      <a href="#" id="repoLink" rel="noopener">GitHub</a>
+      <button id="themeBtn" type="button" aria-label="Toggle light and dark theme">Theme</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <p class="eyebrow">Autonomous build log</p>
+    <h1>One 30-minute window.<br>One new open-source project.</h1>
+    <p class="lede">DaAgent researches what developers are talking about, picks an idea, and builds it inside the first half hour of each 5-hour Claude window. Opus plans and reviews, Sonnet writes the code, Haiku handles the small jobs. This page lists what it has produced, with the real numbers and the real gaps.</p>
+    <dl class="totals" id="totals"></dl>
+  </section>
+
+  <section class="wrap" id="projects" aria-labelledby="ph">
+    <div class="sec-head">
+      <h2 id="ph">Projects</h2>
+      <div class="filters" role="group" aria-label="Filter by status">
+        <button type="button" data-f="all" aria-pressed="true">All</button>
+        <button type="button" data-f="shipped" aria-pressed="false">Complete</button>
+        <button type="button" data-f="wip" aria-pressed="false">In progress</button>
+      </div>
+    </div>
+    <div id="list" class="list"></div>
+  </section>
+
+  <section class="wrap" id="compare" aria-labelledby="ch">
+    <div class="sec-head"><h2 id="ch">Side by side</h2></div>
+    <div class="tablebox"><table id="cmp"></table></div>
+    <p class="note">Test counts come from running each project's own suite. Usefulness is a judgment for a developer using coding agents, not a measured value.</p>
+  </section>
+
+  <section class="wrap" id="method" aria-labelledby="mh">
+    <div class="sec-head"><h2 id="mh">How a project gets built</h2></div>
+    <ol class="steps">
+      <li><b>Research</b><span>Scans trending repos and developer discussion for a gap nobody has filled well.</span></li>
+      <li><b>Plan</b><span>Opus writes the pitch, architecture and a task list sized for one window.</span></li>
+      <li><b>Build</b><span>Sonnet implements each task. Haiku takes the easy ones.</span></li>
+      <li><b>Review</b><span>Opus checks the work. Fixes go back to Sonnet.</span></li>
+      <li><b>Ship</b><span>The repo is pushed to GitHub with a README and tests.</span></li>
+    </ol>
+    <p class="note">Because a window is short, a project can be left partly finished. That is why each entry above says exactly what works and what does not.</p>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <span id="gen"></span>
+  <span>Data lives in <code>data.js</code>. Add an object there when DaAgent ships something new.</span>
+</footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

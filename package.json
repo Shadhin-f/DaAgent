@@ -8,7 +8,8 @@
     "daemon": "node src/daemon.js",
     "run-now": "node src/daemon.js --run-now",
     "test": "node test/run.js",
-    "install-skill": "node scripts/install-skill.js"
+    "install-skill": "node scripts/install-skill.js",
+    "portfolio": "node scripts/publish-portfolio.js"
   },
   "keywords": [
     "claude",

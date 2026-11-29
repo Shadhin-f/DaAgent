@@ -221,7 +221,7 @@ class Engine extends EventEmitter {
     let r = this.registry.find(x => x.id === p.id);
     if (!r) { r = { id: p.id, createdAt: p.createdAt }; this.registry.push(r); }
     Object.assign(r, { slug: p.slug, name: p.name, tagline: p.idea?.tagline, pitch: p.idea?.pitch, tags: p.idea?.tags, category: p.idea?.category,
-      repoUrl: p.repoUrl, dir: p.dir, progress: p.progress, run: p.plan?.run_command }, status ? { status } : {});
+      repoUrl: p.repoUrl, dir: p.dir, progress: p.progress, run: p.plan?.run_command }, p.siteUrl ? { siteUrl: p.siteUrl } : {}, status ? { status } : {});
     if (status === 'shipped') r.shippedAt = Date.now();
     store.save('registry', this.registry);
   }

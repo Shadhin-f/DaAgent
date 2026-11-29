@@ -49,6 +49,8 @@ const DEFAULTS = {
     researchDays: 14,
     voice: 'friendly, direct indie developer; plain words, concrete examples, light humour ok, no hype, no emoji spam'
   },
+  // Portfolio site (GitHub Pages): each shipped project is measured, written up honestly and added automatically
+  portfolio: { enabled: true, repo: 'daagent-ledger', dir: '' },   // dir '' = workspace/<repo>
   autostart: true,
   notify: true,
   // 'auto'  = Claude Code's safety classifier approves/denies agent actions on its own

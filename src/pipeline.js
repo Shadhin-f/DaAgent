@@ -9,6 +9,7 @@ const P = require('./prompts');
 const git = require('./git');
 const { runClaude } = require('./claude');
 const { route, needsBrief, EFFORT } = require('./router');
+const portfolio = require('./portfolio');
 
 const PHASES = ['research', 'ideate', 'architect', 'scaffold', 'build', 'review', 'fix', 'polish', 'publish', 'done'];
 const WEIGHT = { research: 4, ideate: 4, architect: 8, scaffold: 14, build: 44, review: 6, fix: 10, polish: 6, publish: 4 };
@@ -237,11 +238,21 @@ class Pipeline {
       case 'publish': {
         await git.commit(p.dir, `release: ${p.name} MVP`);
         const ok = await this.publishRepo(p, true);
+        if (ok && !p.siteUrl) {   // add it to the portfolio site; a failure here must never block shipping
+          try {
+            const r = await portfolio.publishProject(p, (o) => this.call(p, run, o), (m) => this.log(m));
+            if (r.ok) { p.siteUrl = r.url; this.log(`Portfolio updated: ${r.url}`, 'result'); }
+            else if (!r.skipped) this.log(`Portfolio not updated: ${r.err}`.slice(0, 300), 'warn');
+          } catch (e) {
+            if (e instanceof LimitError || e instanceof BudgetStop) throw e;   // resume this phase next window
+            this.log(`Portfolio failed: ${e.message}`.slice(0, 300), 'warn');
+          }
+        }
         this.engine.upsertRegistry(p, 'shipped');
         this.setPhase(p, 'done');
         p.progress = 100;
         const how = p.plan?.run_command ? `\nTry it: ${p.plan.run_command}` : '';
-        this.engine.notify(`🚀 ${p.name} is ready to test`, `${p.idea.tagline}${how}\n${ok ? p.repoUrl : 'Local: ' + p.dir}`, p.repoUrl || p.dir);
+        this.engine.notify(`🚀 ${p.name} is ready to test`, `${p.idea.tagline}${how}\n${ok ? p.repoUrl : 'Local: ' + p.dir}${p.siteUrl ? '\nPortfolio: ' + p.siteUrl : ''}`, p.repoUrl || p.dir);
         return;
       }
     }

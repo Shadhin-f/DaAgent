@@ -293,6 +293,39 @@ console.log('approvals');
   }
   t('social card escapes text', () => { const s = socialCard({ name: '<b>', tagline: 'a & b', repoUrl: 'https://github.com/x/y' }); assert.ok(s.includes('&lt;b&gt;') && s.includes('a &amp; b')); });
 
+  const pf = require('../src/portfolio');
+  t('portfolio: test count parsed from vitest, pytest and node:test output', () => {
+    assert.equal(pf.parseTestCount('\x1b[2m Tests \x1b[22m 105 passed (105)'), 105);
+    assert.equal(pf.parseTestCount('===== 12 passed, 1 skipped in 0.4s ====='), 12);
+    assert.equal(pf.parseTestCount('# tests 9\n# pass 9\n# fail 0'), 9);
+    assert.equal(pf.parseTestCount('nothing useful'), null);
+  });
+  t('portfolio: data.js round trip and upsert by slug', () => {
+    const d0 = { owner: 'o', projects: [{ slug: 'a', name: 'A', stack: ['Node'] }] };
+    const parsed = pf.parseData(pf.serializeData(d0));
+    assert.deepEqual(parsed, d0);
+    const d1 = pf.upsert(parsed, { slug: 'b', name: 'B', stack: [] }, '2026-01-01');
+    assert.equal(d1.projects.length, 2); assert.equal(d1.generated, '2026-01-01');
+    const d2 = pf.upsert(d1, { slug: 'a', name: 'A2', stack: [] }, '2026-01-02');
+    assert.equal(d2.projects.length, 2); assert.equal(d2.projects[0].name, 'A2'); assert.deepEqual(d2.projects[0].stack, ['Node']);
+  });
+  t('portfolio: entry is clamped and status derives from the label', () => {
+    const p = { slug: 'x', name: 'X', repoUrl: 'https://github.com/o/x', idea: { tagline: 't', stack: 'Node.js, TypeScript' } };
+    const m = { tests: 5, commits: 3, srcLoc: 100, testLoc: 20 };
+    const e = pf.makeEntry(p, 'o', m, { statusLabel: 'Early build', usefulness: 9, pros: ['a'], cons: ['b'], what: 'w', who: 'u', try: ['npm test'], verified: [], verdict: 'v', category: 'c' });
+    assert.equal(e.status, 'wip'); assert.equal(e.usefulness, 5); assert.deepEqual(e.stack, ['Node.js', 'TypeScript']);
+    assert.equal(pf.makeEntry(p, 'o', m, { statusLabel: 'Complete', usefulness: 0 }).status, 'shipped');
+    assert.equal(pf.makeEntry(p, 'o', m, { statusLabel: 'nonsense' }).statusLabel, 'Early build');
+  });
+  t('portfolio: code counter separates source from tests and skips node_modules', () => {
+    const fs = require('fs'), path = require('path'), os = require('os');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-'));
+    fs.mkdirSync(path.join(d, 'src')); fs.mkdirSync(path.join(d, 'tests')); fs.mkdirSync(path.join(d, 'node_modules'));
+    fs.writeFileSync(path.join(d, 'src', 'a.js'), 'a\n\nb\n'); fs.writeFileSync(path.join(d, 'tests', 'a.test.js'), 'x\n');
+    fs.writeFileSync(path.join(d, 'node_modules', 'z.js'), 'z\nz\nz\n');
+    assert.deepEqual(pf.countCode(d), { srcLoc: 2, testLoc: 1 });
+  });
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(err => { console.log('  ✗ approvals crashed', err); process.exit(1); });
