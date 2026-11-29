@@ -130,7 +130,7 @@ class Pipeline {
         const fresh = st.trends && Date.now() - st.trends.at < cfg.research.cacheHours * 3600_000;
         if (!fresh) {
           const r = await this.call(p, run, { label: 'Trend research', model: 'sonnet', cwd: LAB, tools: 'web', schema: P.S.research,
-            effort: EFFORT.research, system: P.WORKER_SYSTEM('trend researcher'), prompt: P.research() });
+            effort: EFFORT.research, system: P.WORKER_SYSTEM('trend researcher'), prompt: P.research(this.engine.scout?.trendHint()) });
           if (!r.structured?.trends) return this.log('Research returned nothing usable — retrying next step', 'warn');
           st.trends = { at: Date.now(), ...r.structured };
           const top = [...r.structured.trends].sort((a, b) => b.heat - a.heat).slice(0, 3);

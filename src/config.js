@@ -49,6 +49,8 @@ const DEFAULTS = {
     researchDays: 14,
     voice: 'friendly, direct indie developer; plain words, concrete examples, light humour ok, no hype, no emoji spam'
   },
+  // Daily virality research: finds new trend sources, what is going viral now, and which platforms make projects spread
+  viral: { enabled: true, minutes: 15, startHour: 18, startMinute: 30 },
   // Portfolio site (GitHub Pages): each shipped project is measured, written up honestly and added automatically
   portfolio: { enabled: true, repo: 'daagent-ledger', dir: '' },   // dir '' = workspace/<repo>
   autostart: true,

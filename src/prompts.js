@@ -45,9 +45,9 @@ const S = {
   }
 };
 
-function research() {
+function research(hint = '') {
   return `Today is ${today()}. Scout what builders care about RIGHT NOW: GitHub trending, Hacker News front page, Product Hunt, Reddit (r/programming, r/LocalLLaMA, r/selfhosted, r/webdev), AI/dev-tool news.
-Use at most 6 web searches/fetches total. Return 8–12 concrete trends (heat 1–10 = real momentum) and 5 gaps a small, polished open-source tool or service could fill this week.`;
+Use at most 6 web searches/fetches total. Return 8–12 concrete trends (heat 1–10 = real momentum) and 5 gaps a small, polished open-source tool or service could fill this week.${hint}`;
 }
 
 function ideate({ trends, interests, stackHints, existing, inbox, avoid }) {

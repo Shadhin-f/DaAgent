@@ -233,6 +233,12 @@ function renderIntel() {
   $('#trends').innerHTML = tr?.trends ? [...tr.trends].sort((a, b) => b.heat - a.heat).map(t =>
     `<div class="card"><h4>${esc(t.title)}<span class="chip m-git">${t.heat}/10</span></h4><p>${esc(t.summary)}</p><div class="heat" style="width:${t.heat * 10}%"></div></div>`).join('')
     + `<div class="hint">scanned ${new Date(tr.at).toLocaleString()}</div>` : '<div class="empty">The first session scans GitHub, HN, Product Hunt & Reddit for trends.</div>';
+  const sc = S.scout;
+  $('#viral').innerHTML = sc && (sc.platforms.length || sc.viral.length || sc.sourceCount)
+    ? (sc.platforms.length ? '<div class="hint">Platforms making projects go viral now</div>' + sc.platforms.map(p => `<div class="card"><h4>${esc(p.platform)}<span class="chip m-git">${p.score}/10</span></h4><p>${esc(p.best_format || '')}${p.tip ? ' · ' + esc(p.tip) : ''}</p><div class="heat" style="width:${p.score * 10}%"></div></div>`).join('') : '')
+      + (sc.viral.length ? '<div class="hint">Going viral recently</div>' + sc.viral.map(v => `<div class="card"><h4>${esc(v.title)}<span class="chip m-git">${esc(v.platform)}</span></h4><p>${esc(v.why || '')}${v.metric ? ' · ' + esc(v.metric) : ''}</p>${v.url ? `<p><a class="link" href="#" data-url="${esc(v.url)}">${esc(v.url)}</a></p>` : ''}</div>`).join('') : '')
+      + `<div class="hint">${sc.sourceCount} trend sources tracked${sc.updatedAt ? ' · researched ' + new Date(sc.updatedAt).toLocaleString() : ''}</div>`
+    : '<div class="empty">The daily 15-minute virality research fills this in.</div>';
   $('#shipped').innerHTML = (S.registry || []).map(r => `<div class="card"><h4>${esc(r.name)}<span class="chip ${r.status === 'shipped' ? 'm-haiku' : r.status === 'abandoned' ? 'm-git' : 'm-sonnet'}"><i></i>${r.status} ${r.progress ?? ''}%</span></h4><p>${esc(r.tagline || '')}</p>${r.repoUrl ? `<p><a class="link" href="#" data-url="${esc(r.repoUrl)}">${esc(r.repoUrl)}</a></p>` : `<p class="hint">${esc(r.dir || '')}</p>`}${r.run ? `<p class="hint">run: ${esc(r.run)}</p>` : ''}</div>`).join('') || '<div class="empty">Nothing shipped yet.</div>';
   $('#inbox').innerHTML = (S.inbox || []).map(i => `<div class="card"><p>💡 ${esc(i)}</p></div>`).join('') || '<div class="empty">Seed ideas here — Opus prefers them when inventing the next project.</div>';
   $('#alerts').innerHTML = (S.notifications || []).map(n => `<div class="card"><h4>${esc(n.title)}<span class="hint">${tm(n.t)}</span></h4><p>${esc(n.body).replace(/\n/g, '<br>')}</p></div>`).join('') || '<div class="empty">No alerts yet.</div>';

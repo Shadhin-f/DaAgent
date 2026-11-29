@@ -52,19 +52,19 @@ ${p.pitch ? 'Pitch: ' + p.pitch + '\n' : ''}${p.run ? 'Run: ' + p.run + '\n' : '
 ${(p.readme || '').slice(0, 3000)}
 """`;
 
-function research(p, cfg) {
+function research(p, cfg, hint = '') {
   return `${proj(p)}
 
 Do market research for promoting this project (use web search; be efficient, ~8 searches max):
 1. Positioning: one-liner, who exactly it is for, the pain it removes, 2–4 differentiators, closest competitors/alternatives.
 2. Find 8–14 concrete places where its audience hangs out AND where a maker may share their own project: specific subreddits (check each sub's self-promotion rules/sidebar), X/Twitter (topics/hashtags people actually use), Show HN, dev.to / Hashnode tags, Product Hunt, relevant awesome-lists on GitHub (accepting PRs), Mastodon/Bluesky, Indie Hackers, Lobsters, niche forums.
    For each: platform, target (e.g. "r/selfhosted", "Show HN", "awesome-cli-apps", "#buildinpublic"), url, why it fits, rules summary, self_promo (allowed/limited/not_allowed), best format, fit 1–10.
-Allowed platforms for the owner: ${cfg.marketing.platforms.join(', ')}. Mark anything else 'not_allowed'.`;
+Allowed platforms for the owner: ${cfg.marketing.platforms.join(', ')}. Mark anything else 'not_allowed'.${hint}`;
 }
 
-function kit(p, camp, used, cfg, n) {
+function kit(p, camp, used, cfg, n, boost = () => 0) {
   const ch = camp.channels.filter(c => c.self_promo !== 'not_allowed' && c.fit >= 6 && cfg.marketing.platforms.includes(c.platform)
-    && !used.has(`${c.platform}|${c.target}`.toLowerCase())).sort((a, b) => b.fit - a.fit).slice(0, n + 3);
+    && !used.has(`${c.platform}|${c.target}`.toLowerCase())).sort((a, b) => (b.fit + boost(b.platform)) - (a.fit + boost(a.platform))).slice(0, n + 3);
   return `${proj(p)}
 
 Positioning: ${JSON.stringify(camp.positioning)}

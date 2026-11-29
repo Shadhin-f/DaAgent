@@ -7,6 +7,7 @@ const store = require('./store');
 const git = require('./git');
 const MP = require('./mk-prompts');
 const { LimitError, BudgetStop } = require('./pipeline');
+const { decideScout } = require('./viral');
 
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 const CARD_DIR = path.join(config.DATA, 'marketing');
@@ -92,7 +93,12 @@ class Marketer {
   log(t, l = 'info', x) { this.engine.log(t, l, x); }
 
   decide(now, ctx) {
-    this.decision = decideMarketing({ now, cfg: config.get(), ms: this.ms, registry: this.engine.registry, ...ctx });
+    const cfg = config.get();
+    this.decision = decideMarketing({ now, cfg, ms: this.ms, registry: this.engine.registry, ...ctx });
+    if (this.decision.action !== 'run') {   // daily virality research is independent of the marketing switch and runs before the marketing hour
+      const sd = decideScout({ now, cfg, state: { sessions: this.ms.sessions.filter(x => x.kind === 'scout') }, ...ctx });
+      if (sd.action === 'run') this.decision = sd;
+    }
     return this.decision;
   }
 
@@ -124,7 +130,9 @@ class Marketer {
     this.engine.broadcast();
     let end = 'done';
     try {
-      if (kind === 'daily') {
+      if (kind === 'scout') {
+        await this.engine.scout.run(run, (o) => this.call(run, o), () => this.left(run));
+      } else if (kind === 'daily') {
         await this.refreshStats().catch(() => { });
         const r = this.pickProject();
         if (r) {
@@ -152,6 +160,7 @@ class Marketer {
         this.engine.state.status = this.engine.state.paused ? 'paused' : 'waiting'; this.engine.emit('working', false);
       }
       store.save('marketing', this.ms);
+      if (kind === 'scout') this.log(`🔭 Virality research done · ${end}`, 'notify');
       if (kind === 'daily' || run.posted) this.log(`📣 Marketing session done — ${run.drafted} drafts, ${run.posted} published · ${end}`, 'notify');
       this.engine.broadcast();
       setTimeout(() => this.engine.tick(), 2000);
@@ -160,7 +169,7 @@ class Marketer {
   left(run) { return run.deadline - Date.now(); }
 
   async research(p, camp, run) {
-    const r = await this.call(run, { label: `Market research for ${p.name}`, model: 'sonnet', tools: 'web', schema: MP.S.research, effort: 'medium', timeoutMs: 12 * MIN, prompt: MP.research(p, config.get()) });
+    const r = await this.call(run, { label: `Market research for ${p.name}`, model: 'sonnet', tools: 'web', schema: MP.S.research, effort: 'medium', timeoutMs: 12 * MIN, prompt: MP.research(p, config.get(), this.engine.scout?.platformHint()) });
     const o = r.structured;
     if (!o) return;
     Object.assign(camp, { positioning: o.positioning, keywords: o.keywords || [], channels: (o.channels || []).slice(0, 20), researchedAt: Date.now() });
@@ -176,7 +185,7 @@ class Marketer {
   async kit(p, camp, run, n) {
     const cfg = config.get();
     const r = await this.call(run, { label: `Writing launch posts for ${p.name}`, model: 'opus', tools: 'none', schema: MP.S.kit, effort: 'medium', timeoutMs: 10 * MIN,
-      prompt: MP.kit(p, camp, this.usedChannels(p.id), cfg, n) });
+      prompt: MP.kit(p, camp, this.usedChannels(p.id), cfg, n, (pl) => this.engine.scout?.boost(pl) || 0) });
     const used = this.usedChannels(p.id);
     const posts = (r.structured?.posts || []).filter(x => cfg.marketing.platforms.includes(x.platform) && !used.has(`${x.platform}|${x.target}`.toLowerCase())).slice(0, n);
     for (const x of posts) {

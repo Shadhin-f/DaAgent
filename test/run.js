@@ -326,6 +326,44 @@ console.log('approvals');
     assert.deepEqual(pf.countCode(d), { srcLoc: 2, testLoc: 1 });
   });
 
+  const vr = require('../src/viral');
+  const vcfg = structuredClone(DEFAULTS), vnow = new Date(2026, 10, 29, 19, 0).getTime();
+  t('viral: runs once a day after its start hour, 15 min budget', () => {
+    const d = vr.decideScout({ now: vnow, cfg: vcfg, state: { sessions: [] } });
+    assert.equal(d.action, 'run'); assert.equal(d.kind, 'scout'); assert.equal(d.deadline, vnow + 15 * MIN);
+    assert.equal(vr.decideScout({ now: vnow - 2 * H, cfg: vcfg, state: { sessions: [] } }).action, 'wait');
+    assert.equal(vr.decideScout({ now: vnow, cfg: vcfg, state: { sessions: [{ start: vnow - H }] } }).action, 'wait');
+  });
+  t('viral: respects off switch, pause, busy, quota and an active user', () => {
+    const base = { now: vnow, cfg: vcfg, state: { sessions: [] } };
+    assert.equal(vr.decideScout({ ...base, cfg: { ...vcfg, viral: { ...vcfg.viral, enabled: false } } }).action, 'wait');
+    assert.equal(vr.decideScout({ ...base, paused: true }).action, 'wait');
+    assert.equal(vr.decideScout({ ...base, busy: true }).action, 'wait');
+    assert.equal(vr.decideScout({ ...base, limits: { sevenDay: 0.95 } }).action, 'wait');
+    assert.equal(vr.decideScout({ ...base, lastUserTs: vnow - MIN }).action, 'wait');
+  });
+  t('viral: sources dedupe by host and name, rank by quality, ignore bad urls', () => {
+    const a = vr.mergeSources([], [{ name: 'HN', url: 'https://news.ycombinator.com/', quality: 9 }, { name: 'Bad', url: 'nope', quality: 9 }, { name: 'Lobsters', url: 'https://lobste.rs', quality: 6 }], 1);
+    assert.equal(a.added, 2); assert.equal(a.list[0].name, 'HN');
+    const b = vr.mergeSources(a.list, [{ name: 'HN', url: 'https://www.news.ycombinator.com/x', quality: 9 }, { name: 'New', url: 'https://example.com', quality: 8 }], 2);
+    assert.equal(b.added, 1); assert.equal(b.list.length, 3);
+  });
+  t('viral: viral items dedupe by url, newest first; platform scores are smoothed', () => {
+    const m = vr.mergeViral([{ title: 'old', url: 'https://x.com/a?utm=1' }], [{ title: 'new', url: 'https://x.com/b' }, { title: 'dup', url: 'https://x.com/a' }], 5);
+    assert.deepEqual(m.map(x => x.title), ['new', 'dup']);
+    const p = vr.mergePlatforms([{ platform: 'reddit', score: 4 }], [{ platform: 'Reddit', score: 9 }, { platform: 'hackernews', score: 8 }]);
+    assert.equal(p[0].platform, 'hackernews'); assert.equal(p.find(x => x.platform === 'reddit').score, 7);
+  });
+  t('viral: hints are empty before the first session and boost only strong platforms', () => {
+    const sc = new vr.Scout({ log() { }, broadcast() { }, notify() { } });
+    sc.s = { sources: [], viral: [], platforms: [], suggested: [], sessions: [] };
+    assert.equal(sc.trendHint(), ''); assert.equal(sc.platformHint(), '');
+    sc.s.platforms = [{ platform: 'hackernews', score: 10, best_format: 'Show HN' }, { platform: 'forum', score: 3, best_format: 'x' }];
+    assert.equal(sc.boost('hackernews'), 3); assert.equal(sc.boost('forum'), 0); assert.equal(sc.boost('nothing'), 0);
+    sc.s.sources = [{ name: 'HN', url: 'https://news.ycombinator.com', quality: 9 }];
+    assert.match(sc.trendHint(), /news\.ycombinator\.com/);
+  });
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(err => { console.log('  ✗ approvals crashed', err); process.exit(1); });
