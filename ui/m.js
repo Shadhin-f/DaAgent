@@ -141,7 +141,7 @@ function render(prev) {
   const u = S.usage || {}, tot = ['opus', 'sonnet', 'haiku'].reduce((s, t) => s + (u[t]?.cost || 0), 0);
   $('#mix').innerHTML = ['opus', 'sonnet', 'haiku'].map(t => `<div class="mixrow m-${t}"><span>${t.toUpperCase()}</span><div class="bar"><i style="width:${tot ? (u[t]?.cost || 0) / tot * 100 : 0}%"></i></div><b>${u[t]?.calls || 0} · ${k(u[t]?.output)}</b></div>`).join('');
 
-  renderApprovals(prev); renderBuild(); renderControl(); promo.update(S); cmdBox.update(S); tick();
+  renderApprovals(prev); renderBuild(); renderControl(); promo.update(S); cmdBox.update(S); evo.update(S); tick();
 }
 
 function renderApprovals(prev) {
@@ -186,6 +186,7 @@ function renderBuild() {
 const slotEd = SlotEditor($('#slotEditor'), { post, toast });
 const promo = PromotePanel($('#promote'), { post, toast });
 const cmdBox = CommandBox($('#cmd'), { post, toast, compact: true });
+const evo = EvolvePanel($('#evolve'), { post, toast });
 function renderControl() {
   const c = S.config;
   slotEd.update(S);

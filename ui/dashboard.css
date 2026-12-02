@@ -258,3 +258,6 @@ body { background: var(--bg); min-height: 100vh; overflow-x: hidden; }
   .mk-body .pm > .pm-top, .mk-body .pm > .pm-hint, .mk-body .pm > .pm-sec, .mk-body .pm > .pm-empty, .mk-body .pm > .pm-set { grid-column: 1 / -1; }
   .mk-body .pm > .pm-set { max-width: 520px; }
 }
+.ev-btn { border-color: rgba(183, 123, 255, .55); color: #d4b5ff; }
+.ev-btn:hover { box-shadow: 0 0 14px rgba(183, 123, 255, .35); }
+#evolve .ev { max-width: 900px; }

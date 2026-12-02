@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="slots.css">
 <link rel="stylesheet" href="promote.css">
 <link rel="stylesheet" href="command.css">
+<link rel="stylesheet" href="evolve.css">
 </head>
 <body>
 <div class="bg-grid"></div>
@@ -32,6 +33,7 @@
     <div class="clock" id="clock">--:--:--</div>
     <button id="btnRun" class="btn primary" title="Start a 30-minute work session now">▶ RUN NOW</button>
     <button id="btnPause" class="btn" title="Pause / resume autonomous mode">⏸ PAUSE</button>
+    <button id="btnEv" class="btn ev-btn" title="Improve DaAgent itself: your change requests, self-review ideas, updates">🧬 EVOLVE<em id="evBadge" class="tab-badge" hidden>0</em></button>
     <button id="btnMk" class="btn mk-btn" title="Marketing: research, drafts to approve, published posts, results">📣 MARKETING<em id="mkBadge" class="tab-badge" hidden>0</em></button>
     <button id="btnRemote" class="btn" title="Pair your phone as a remote control">📱 REMOTE</button>
     <button id="btnWidget" class="btn ghost" title="Show / hide the always-on-top widget">⧉</button>
@@ -61,6 +63,12 @@
   <div class="modal-box panel sched-box">
     <div class="ph"><h2>Work Schedule</h2><span class="hint">inside each 5-hour Claude window</span><button class="btn ghost" id="schedClose">✕</button></div>
     <div id="slotEditor"></div>
+  </div>
+</div>
+<div id="evView" class="mk-view" hidden>
+  <div class="mk-wrap panel">
+    <div class="ph"><h2>🧬 Evolve DaAgent</h2><span class="hint">sandboxed · tested · reviewed · auto-rollback</span><button class="btn ghost" id="evClose">✕</button></div>
+    <div id="evolve" class="mk-body"></div>
   </div>
 </div>
 <div id="mkView" class="mk-view" hidden>
@@ -160,6 +168,7 @@
 <script src="slots.js"></script>
 <script src="promote.js"></script>
 <script src="command.js"></script>
+<script src="evolve.js"></script>
 <script src="dashboard.js"></script>
 </body>
 </html>

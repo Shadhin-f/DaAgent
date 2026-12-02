@@ -10,7 +10,7 @@ const MIN = 60_000;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 const ACTIONS = ['set_schedule', 'set_settings', 'pause', 'resume', 'run_build_now', 'run_marketing_now', 'stop_session',
-  'directive', 'add_task', 'idea', 'shelve_project', 'edit_post', 'new_post', 'skip_post', 'approve_post', 'repost', 'edit_published', 'delete_published', 'research_again', 'set_interests'];
+  'directive', 'add_task', 'idea', 'shelve_project', 'edit_post', 'new_post', 'skip_post', 'approve_post', 'repost', 'edit_published', 'delete_published', 'research_again', 'set_interests', 'self_change', 'self_review'];
 
 const SCHEMA = {
   type: 'object', required: ['reply', 'actions'],
@@ -51,6 +51,8 @@ Action guide:
 Fixing a rejected/removed post: first use web search/fetch to read that community's CURRENT posting rules (e.g. the subreddit's rules/sidebar/wiki, required flair, title format, self-promotion ratio, karma/account-age minimums, weekly showcase threads). Then repost following them exactly. Say in reply which rule(s) you found and what changed. If the rules make a direct post impossible (e.g. promotion only allowed in a megathread, karma minimum), say so plainly and suggest the allowed route (e.g. target the showcase thread or a different subreddit) — do not pretend a rewrite fixes it.
 - skip_post / approve_post: post_id. approve_post only when the owner clearly says to approve/publish that post.
 - research_again: fresh market research for project_id. set_interests: replace the list of topics DaAgent invents projects around.
+- self_change: change DaAgent's OWN app — its UI (dashboard, phone remote, widget), features, workflow, strategy or efficiency — when no existing setting/action already does it. text = a precise, self-contained engineering request (what to change, where it appears, how it should behave); title = short name. DaAgent builds it in a sandbox, tests it, reviews it and applies it (auto-rollback if broken). Examples: "make the widget bigger and show the current task", "add a token-cost chart to the dashboard", "use haiku for commit messages".
+- self_review: DaAgent analyses its own metrics now and proposes improvements.
 Set publish=true on edit_post/new_post only when the owner explicitly says to publish/post it right away.
 When rewriting posts keep the maker's first-person voice, never invent users/numbers/experiences, keep each platform's format (X: ≤270 chars per tweet, tweets separated by a line "---").
 If the message is a question, answer it in reply with no actions. If it's ambiguous or impossible, ask/explain in reply with no actions.
@@ -204,6 +206,8 @@ class Commander {
         M.ms.posts.push(job); M.save(); E.broadcast();
         return `${job.kind} of your ${p.platform} post ready — tap APPROVE to apply it`;
       }
+      case 'self_change': { if (!a.text) throw new Error('empty request'); E.self.request(a.text, 'owner', a.title); return `self-update queued: ${(a.title || a.text).slice(0, 60)}`; }
+      case 'self_review': return E.self.reviewNow() ? 'self-review started' : 'self-review already running';
       case 'research_again': { const id = a.project_id || Object.keys(M.ms.campaigns)[0]; M.forget(id); E.broadcast(); return 'fresh research next marketing session'; }
       case 'set_interests': {
         const list = (a.interests || []).map(s => String(s).slice(0, 80)).filter(Boolean).slice(0, 12);

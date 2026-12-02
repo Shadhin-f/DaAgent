@@ -113,6 +113,8 @@ app.whenReady().then(() => {
     win.loadURL('data:text/html;base64,' + Buffer.from(html).toString('base64'));
   });
 
+  engine.launchInfo = { cmd: process.execPath, args: [app.getAppPath()] };
+  engine.quitApp = () => { app.isQuitting = true; try { engine.stop(); } catch { } app.exit(0); };
   startServer(engine, { openDashboard, openUrl, toggleWidget });
   engine.start();
   powerMonitor.on('resume', () => engine.onResume('resume'));

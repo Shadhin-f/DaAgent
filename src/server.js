@@ -15,7 +15,7 @@ const { CARD_DIR } = require('./marketing');
 
 const UI = path.join(config.ROOT, 'ui');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
-const PUBLIC_REMOTE = new Set(['/m', '/m.css', '/m.js', '/slots.js', '/slots.css', '/promote.js', '/promote.css', '/command.js', '/command.css', '/theme.css', '/logo.svg', '/manifest.webmanifest', '/sw.js', '/icon-192.png', '/icon-512.png', '/healthz']);
+const PUBLIC_REMOTE = new Set(['/m', '/m.css', '/m.js', '/slots.js', '/slots.css', '/promote.js', '/promote.css', '/command.js', '/command.css', '/evolve.js', '/evolve.css', '/theme.css', '/logo.svg', '/manifest.webmanifest', '/sw.js', '/icon-192.png', '/icon-512.png', '/healthz']);
 const LOCAL_ONLY = new Set(['/api/remote/info', '/api/remote/rotate', '/api/toggle-widget']);
 
 function ensureIcons() {
@@ -117,6 +117,13 @@ function startServer(engine, hooks = {}) {
         case '/api/open-url': if (/^https:\/\/github\.com\//.test(b.url || '') || (!isRemote && b.url && fs.existsSync(b.url))) hooks.openUrl?.(b.url); return json(res, 200, { ok: true });
         case '/api/toggle-widget': hooks.toggleWidget?.(); return json(res, 200, { ok: true });
         case '/api/command': { const id = engine.commander.submit(b.text, isRemote ? 'phone' : 'pc'); return json(res, id ? 200 : 400, { ok: !!id, id }); }
+        case '/api/self/request': { const id = engine.self.request(b.text, 'owner', b.title); return json(res, id ? 200 : 400, { ok: !!id, id }); }
+        case '/api/self/approve': return json(res, 200, { ok: engine.self.approve(String(b.id)) });
+        case '/api/self/discard': return json(res, 200, { ok: await engine.self.discard(String(b.id)) });
+        case '/api/self/retry': return json(res, 200, { ok: engine.self.retry(String(b.id)) });
+        case '/api/self/rollback': return json(res, 200, { ok: await engine.self.rollback(String(b.id)) });
+        case '/api/self/review': return json(res, 200, { ok: engine.self.reviewNow() });
+        case '/api/self/proposal': return json(res, 200, { ok: engine.self.decideProposal(String(b.id), !!b.accept) });
         case '/api/mk/run': return json(res, 200, { ok: engine.marketNow() });
         case '/api/mk/approve': return json(res, 200, { ok: engine.marketer.approve(String(b.id), b) });
         case '/api/mk/skip': return json(res, 200, { ok: engine.marketer.skip(String(b.id)) });
@@ -144,6 +151,12 @@ function startServer(engine, hooks = {}) {
           if (b.mkMinutes) mk.minutes = num(b.mkMinutes, 15, 120);
           if (b.mkMaxPosts) mk.maxPostsPerDay = num(b.mkMaxPosts, 1, 10);
           if (Object.keys(mk).length) c.marketing = mk;
+          const si = {};
+          if (typeof b.selfEnabled === 'boolean') si.enabled = b.selfEnabled;
+          if (typeof b.selfAutoApply === 'boolean') si.autoApplyOwnerRequests = b.selfAutoApply;
+          if (typeof b.selfAutoProposals === 'boolean') si.autoApplyProposals = b.selfAutoProposals;
+          if (b.selfReviewDays) si.reviewEveryDays = num(b.selfReviewDays, 1, 60);
+          if (Object.keys(si).length) c.selfImprove = si;
           config.update(c);
           engine.log(`Settings changed${isRemote ? ' from phone' : ''}: ${Object.keys(b).join(', ')}`, 'info');
           if ((c.schedule || c.marketing) && !engine.run && !engine.marketer.run) engine.tick(); else engine.broadcast();

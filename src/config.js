@@ -55,6 +55,13 @@ const DEFAULTS = {
   viral: { enabled: true, minutes: 15, startHour: 18, startMinute: 30 },
   // Portfolio site (GitHub Pages): each shipped project is measured, written up honestly and added automatically
   portfolio: { enabled: true, repo: 'daagent-ledger', dir: '' },   // dir '' = workspace/<repo>
+  // Self-improvement: DaAgent changes its own code (sandboxed, tested, reviewed, auto-rollback). See src/self.js
+  selfImprove: {
+    enabled: true,
+    reviewEveryDays: 7,            // Opus reviews DaAgent's own metrics and proposes improvements (you approve before anything is built)
+    autoApplyOwnerRequests: true,  // your own requests apply automatically when verified + low risk (protected files always ask)
+    autoApplyProposals: false      // self-review proposals always wait for your final OK
+  },
   autostart: true,
   notify: true,
   // 'auto'  = Claude Code's safety classifier approves/denies agent actions on its own

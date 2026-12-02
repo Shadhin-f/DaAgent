@@ -38,7 +38,8 @@ function render() {
   setStatus(st === 'marketing' ? 'working' : st, { working: 'WORKING', waiting: 'STANDBY', paused: 'PAUSED', idle: 'IDLE', marketing: 'MARKETING' }[st] || st.toUpperCase());
   $('#decision').textContent = S.run ? `${S.run.reason}` : mr ? `📣 Marketing: ${mr.reason || ''}` : (S.decision?.reason || '—');
   $('#btnRun').disabled = !!(S.run || mr);
-  promo.update(S); cmdBox.update(S);
+  promo.update(S); cmdBox.update(S); evo.update(S);
+  const ne = evo.count(); $('#evBadge').hidden = !ne; $('#evBadge').textContent = ne;
   const nd = promo.count(); $('#mkBadge').hidden = !nd; $('#mkBadge').textContent = nd;
   $('#btnPause').textContent = S.paused ? '▶ RESUME' : '⏸ PAUSE';
   $('#lgZone').textContent = S.config.scheduleMode === 'custom' ? 'your work slots' : 'last hour zone';
@@ -279,6 +280,10 @@ $('#btnRemote').onclick = openRemote;
 const slotEd = SlotEditor($('#slotEditor'), { post });
 const promo = PromotePanel($('#promote'), { post });
 const cmdBox = CommandBox($('#cmd'), { post, compact: false });
+const evo = EvolvePanel($('#evolve'), { post });
+$('#btnEv').onclick = () => { $('#evView').hidden = !$('#evView').hidden; };
+$('#evClose').onclick = () => { $('#evView').hidden = true; };
+$('#evView').onclick = (e) => { if (e.target.id === 'evView') $('#evView').hidden = true; };
 const openMk = () => { $('#mkView').hidden = false; try { localStorage.setItem('da_mk', '1'); } catch { } };
 const closeMk = () => { $('#mkView').hidden = true; try { localStorage.removeItem('da_mk'); } catch { } };
 $('#btnMk').onclick = () => ($('#mkView').hidden ? openMk() : closeMk());
@@ -291,7 +296,7 @@ $('#schedModal').onclick = (e) => { if (e.target.id === 'schedModal') $('#schedM
 const closeRemote = () => { $('#remoteModal').hidden = true; };
 $('#rmClose').onclick = closeRemote;
 $('#remoteModal').onclick = (e) => { if (e.target.id === 'remoteModal') closeRemote(); };   // click outside
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { closeRemote(); $('#schedModal').hidden = true; closeMk(); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { closeRemote(); $('#schedModal').hidden = true; closeMk(); $('#evView').hidden = true; } });
 $('#rmRotate').onclick = async () => { if (confirm('Create a new pairing key? Paired phones will need to scan again.')) { await post('/api/remote/rotate'); openRemote(); } };
 
 // approvals also pop up on the PC

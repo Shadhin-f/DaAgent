@@ -11,6 +11,8 @@ startServer(engine, {
   openDashboard: () => exec(`start "" "${url}"`),
   openUrl: (u) => exec(`start "" "${u}"`)
 });
+engine.launchInfo = { cmd: process.execPath, args: [__filename] };
+engine.quitApp = () => { engine.stop(); process.exit(0); };
 engine.on('event', (e) => { if (e.type === 'log' && e.level !== 'text') console.log(`[${new Date(e.t).toLocaleTimeString()}] ${e.level.padEnd(6)} ${e.text}`); });
 engine.start();
 if (process.argv.includes('--run-now')) setTimeout(() => engine.runNow(), 1500);

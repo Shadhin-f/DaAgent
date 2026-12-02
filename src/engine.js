@@ -14,6 +14,7 @@ const { killAll } = require('./claude');
 const { Marketer } = require('./marketing');
 const { Scout } = require('./viral');
 const { Commander } = require('./command');
+const { SelfImprover } = require('./self');
 
 const MIN = 60_000;
 
@@ -63,6 +64,9 @@ class Engine extends EventEmitter {
     this.scout = new Scout(this);
     this.marketer = new Marketer(this);
     this.commander = new Commander(this);
+    this.self = new SelfImprover(this);
+    this.launchInfo = null;   // how to start DaAgent again (set by the Electron shell / daemon) — used by self-updates
+    this.quitApp = null;
     this.renderPng = null;   // set by the Electron shell (offscreen render of social cards)
     this.state.status = this.state.paused ? 'paused' : 'idle';
     if (this.state.runs.length && !this.state.runs.at(-1).end) this.state.runs.at(-1).end = Date.now(); // crashed run
@@ -244,7 +248,7 @@ class Engine extends EventEmitter {
         tasks: p.tasks.map(t => ({ id: t.id, title: t.title, kind: t.kind, status: t.status, difficulty: t.difficulty, attempts: t.attempts, model: t.model })),
         notes: p.notes.slice(-8), lastReview: p.lastReview, cost: p.cost, dir: p.dir, directives: (p.directives || []).slice(-10) },
       marketing: this.marketer.snapshot(), scout: this.scout.snapshot(),
-      commands: this.commander.snapshot(),
+      commands: this.commander.snapshot(), self: this.self.snapshot(),
       permissions: [...this.perms.values()].map(({ timer, resolve, ...x }) => x),
       remote: { url: this.remoteUrl || null, status: this.tunnel.status, paired: !!remote.state.pairedAt, ntfyTopic: remote.state.ntfyTopic,
         launcher: cfg.remote.useLauncher ? remote.launcherUrl() : null, alwaysAllow: remote.state.alwaysAllow || [], ntfy: cfg.remote.ntfy },
@@ -258,6 +262,7 @@ class Engine extends EventEmitter {
 
   // ---------- scheduling
   start() {
+    if (process.env.DAAGENT_SMOKE) { this.state.paused = true; this.log('Smoke-test boot: no sessions, no tunnel', 'info'); return; }   // self-update verification
     this.log('DaAgent online — watching your Claude windows', 'notify');
     this.refreshGithub();
     this.tick();
@@ -284,6 +289,7 @@ class Engine extends EventEmitter {
     this.lastTickAt = now;
     let block, lastUserTs;
     try { ({ block, lastUserTs } = this.computeWindow(now)); } catch (e) { this.log('Window scan error: ' + e.message, 'warn'); }
+    try { this.self.tick(now, { lastUserTs }); } catch (e) { this.log('Self-update error: ' + e.message, 'warn'); }
     if (this.marketer.run) { this.broadcast(); return; }
     if (this.run) {   // a build is running: approved posts still go out right away
       const md = this.marketer.decide(now, { limits: this.state.limits, busy: true, paused: this.state.paused, lastUserTs });

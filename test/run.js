@@ -397,6 +397,48 @@ console.log('approvals');
     assert.equal(gt.staleReadme('# X\nRuns offline. 55 tests.\n').length, 0);
   });
 
+  console.log('self-improvement');
+  {
+    const SI = require('../src/self'), store = require('../src/store'), cfgm = require('../src/config');
+    const si = e.self, built = [];
+    si.build = async (j) => { built.push(j.id); };      // never run a real build / model call from tests
+    si.review = async () => { built.push('review'); };
+    const runSave = null; e.marketer.run = null;   // earlier tests may leave a marketing session marked as running
+    t('your request starts building right away, even during a build session', () => {
+      e.run = { id: 'x' };
+      const id = si.request('Make the widget bigger');
+      si.tick(Date.now(), {});
+      assert.ok(built.includes(id)); assert.equal(si.s.jobs.find(j => j.id === id).source, 'owner');
+    });
+    t('self-review ideas wait until DaAgent is idle', () => {
+      si.s.jobs.forEach(j => { j.status = 'applied'; });
+      const pid = 'p' + Date.now(); si.s.proposals.push({ id: pid, title: 'Use haiku for READMEs', area: 'efficiency', why: 'w', change: 'c', status: 'new' });
+      assert.ok(si.decideProposal(pid, true));
+      const job = si.s.jobs.at(-1); assert.equal(job.source, 'review'); built.length = 0;
+      si.tick(Date.now(), {}); assert.ok(!built.includes(job.id), 'not while a build runs');
+      e.run = runSave; si.tick(Date.now(), {}); assert.ok(built.includes(job.id), 'starts when idle');
+    });
+    t('updates needing approval do not apply until you approve', () => {
+      const j = si.s.jobs.at(-1); j.status = 'needs_approval';
+      let applied = 0; const ap = si.apply; si.apply = async () => { applied++; };
+      si.tick(Date.now(), {}); assert.equal(applied, 0);
+      assert.ok(si.approve(j.id)); assert.equal(j.status, 'ready');
+      e.run = { id: 'busy' }; si.tick(Date.now(), {}); assert.equal(applied, 0, 'never restarts during a session');
+      e.run = runSave; si.tick(Date.now(), {}); assert.equal(applied, 1);
+      si.apply = ap;
+    });
+    t('a failed health check after restart is reported as rolled back', async () => { });
+    store.save('self', { jobs: [{ id: 'jr', title: 'T', status: 'applying', steps: [] }], proposals: [] });
+    require('fs').writeFileSync(require('path').join(cfgm.DATA, 'self-update.json'), JSON.stringify({ jobId: 'jr', result: 'rolled_back' }));
+    const si2 = new SI.SelfImprover(e);
+    await new Promise(r => setTimeout(r, 1800));
+    t('…rolled-back update shows as rolled back with an explanation', () => { const j = si2.s.jobs.find(x => x.id === 'jr'); assert.equal(j.status, 'rolled_back'); assert.match(j.error, /restored/); });
+    t('protected files include the security-critical ones', () => { for (const f of ['src/remote.js', 'src/server.js', 'src/permission-mcp.js', 'src/self.js', 'scripts/self-update.js']) assert.ok(SI.PROTECTED.includes(f)); });
+    t('command "self_change" queues a self-update', () => { const n = si.s.jobs.length; e.commander.exec({ type: 'self_change', text: 'Add a cost chart', title: 'Cost chart' }); assert.equal(si.s.jobs.length, n + 1); });
+    const sm = await SI.smoke(cfgm.ROOT);
+    t('smoke boot of the current DaAgent passes (headless, no sessions)', () => assert.ok(sm.ok, sm.problems.join('; ')));
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(err => { console.log('  ✗ approvals crashed', err); process.exit(1); });
