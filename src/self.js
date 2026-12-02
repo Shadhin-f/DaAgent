@@ -274,7 +274,9 @@ class SelfImprover {
   // after a restart: what did the updater report?
   readUpdateResult() {
     let r; try { r = JSON.parse(fs.readFileSync(RESULT, 'utf8')); } catch { return; }
-    if (r.result === 'pending' || r.seen) return;
+    if (r.seen) return;
+    // the updater confirms health ~15-30 s AFTER this new process has started: keep checking for a few minutes
+    if (r.result === 'pending') { if (Date.now() - (r.at || 0) < 6 * MIN) setTimeout(() => this.readUpdateResult(), 4000); return; }
     const j = this.s.jobs.find(x => x.id === r.jobId);
     r.seen = true; try { fs.writeFileSync(RESULT, JSON.stringify(r)); } catch { }
     if (!j) return;
@@ -284,7 +286,7 @@ class SelfImprover {
         this.step(j, r.revert ? 'rolled back — previous version is running' : 'applied — DaAgent restarted on the new version ✓', 'result');
         this.engine.notify(r.revert ? '↩ DaAgent rolled back' : '🧬 DaAgent updated', j.title);
         if (!r.revert) this.cleanup(j);
-        gitc(['push', '-q', 'origin', 'HEAD']).then(p => { if (!p.ok) this.engine.log('Self-update not pushed to GitHub: ' + p.err.slice(0, 120), 'warn'); });
+        if (!process.env.DAAGENT_TEST) gitc(['push', '-q', 'origin', 'HEAD']).then(p => { if (!p.ok) this.engine.log('Self-update not pushed to GitHub: ' + p.err.slice(0, 120), 'warn'); });
       } else {
         j.status = 'rolled_back'; j.error = 'The new version was not healthy after restart, so the updater restored the previous version automatically.';
         this.step(j, 'new version failed its health check — automatically rolled back', 'warn');

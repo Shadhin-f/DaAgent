@@ -3,6 +3,7 @@
 const assert = require('assert');
 process.env.DAAGENT_DATA = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'daagent-test-'));
 process.env.DAAGENT_PORT = '7799';
+process.env.DAAGENT_TEST = '1';   // no git push / no real side effects from tests
 process.env.DAAGENT_CONFIG = require('path').join(process.env.DAAGENT_DATA, 'config.test.json');   // never touch your real settings
 const { decide, normalizeSlots } = require('../src/scheduler');
 const { route, needsBrief } = require('../src/router');
@@ -433,6 +434,13 @@ console.log('approvals');
     const si2 = new SI.SelfImprover(e);
     await new Promise(r => setTimeout(r, 1800));
     t('…rolled-back update shows as rolled back with an explanation', () => { const j = si2.s.jobs.find(x => x.id === 'jr'); assert.equal(j.status, 'rolled_back'); assert.match(j.error, /restored/); });
+    store.save('self', { jobs: [{ id: 'jp', title: 'P', status: 'applying', steps: [] }], proposals: [] });
+    const RES = require('path').join(cfgm.DATA, 'self-update.json');
+    require('fs').writeFileSync(RES, JSON.stringify({ jobId: 'jp', result: 'pending', at: Date.now() }));
+    const si3 = new SI.SelfImprover(e);
+    setTimeout(() => require('fs').writeFileSync(RES, JSON.stringify({ jobId: 'jp', result: 'ok', at: Date.now() })), 1000);   // updater confirms health later
+    await new Promise(r => setTimeout(r, 7000));
+    t('the new version picks up the health result even when it arrives after boot', () => assert.equal(si3.s.jobs.find(x => x.id === 'jp').status, 'applied'));
     t('protected files include the security-critical ones', () => { for (const f of ['src/remote.js', 'src/server.js', 'src/permission-mcp.js', 'src/self.js', 'scripts/self-update.js']) assert.ok(SI.PROTECTED.includes(f)); });
     t('command "self_change" queues a self-update', () => { const n = si.s.jobs.length; e.commander.exec({ type: 'self_change', text: 'Add a cost chart', title: 'Cost chart' }); assert.equal(si.s.jobs.length, n + 1); });
     const sm = await SI.smoke(cfgm.ROOT);
