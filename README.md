@@ -60,6 +60,20 @@ At the top of the desktop dashboard and of the phone remote's Home tab there's a
 
 You see every command, the reply and the actions it took (✓ chips). Anything that would change a live post on a website still needs your tap. The interpreter treats post texts and project notes as data, never as instructions, and it can only use the fixed list of actions. It can't rotate keys, change security settings or run shell commands.
 
+## 🧬 Self-improvement (DaAgent upgrades itself)
+DaAgent can change its **own** code: UI, features, workflow, strategy and token efficiency.
+* **On your command**: ask in the **🧬 EVOLVE** panel (dashboard header, or Control on the phone), or just tell the **Tell DaAgent** box, e.g. *"make the widget bigger and show the current task"* or *"add a daily token-cost chart"*.
+* **On its own**: every 7 days (when idle and within quota), Opus reads DaAgent's own metrics (runs, token use per model, failed or stuck tasks, frequent warnings, marketing outcomes) and proposes up to 3 evidence-based improvements. **Nothing is built until you press BUILD IT.**
+
+How a change is made safely:
+1. It's built in an isolated **git worktree** (`workspace/_self/<id>`), never in the live app. Sonnet builds it, and escalates to Opus if verification fails.
+2. **Verify**: the full test suite must pass with no fewer tests than before, every file must parse, and a **smoke boot** of the changed app on a spare port must serve the API and every UI page and asset.
+3. **Opus reviews** the diff for risk. Changes to protected, security-critical files (auth/pairing, the permission bridge, the server gate, the command whitelist, this safety net, package.json) **always wait for your approval**.
+4. **Apply**: it's merged into the live checkout and re-tested there. Then `scripts/self-update.js` (a separate process) restarts DaAgent on the new version and health-checks it. **If the new version isn't healthy, it rolls back automatically.** You can also **ROLL BACK** the latest update yourself.
+5. When it applies successfully, the change is pushed to GitHub. Your own requests apply automatically when verified and low-risk; this can be switched off in the panel. Self-review ideas always ask for your final OK.
+
+Updates wait until no build or marketing session is running, because applying restarts the app. The DaAgent folder must have no uncommitted changes.
+
 ## 📣 Marketing extension
 Once a project is shipped, DaAgent also helps it find an audience. **Nothing is ever published without your approval.**
 
