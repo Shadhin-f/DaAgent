@@ -14,6 +14,7 @@ const fmtDur = (ms) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 };
 const tm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const dm = (t) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const k = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(Math.round(n || 0));
 
 // ---------- SSE
@@ -251,6 +252,8 @@ function renderFoot() {
   $('#permMode').textContent = `approvals: ${S.config.approvalMode === 'remote' ? 'ask me (phone)' : 'auto classifier'}`;
   $('#btnRemote').textContent = S.remote?.url ? (S.remote.paired ? '📱 REMOTE ●' : '📱 REMOTE') : '📱 …';
   $('#browserMode').textContent = `browser assets: ${S.config.useBrowser ? 'on' : 'off'}`;
+  const applied = (S.self?.jobs || []).find(j => j.status === 'applied');
+  $('#buildVer').textContent = applied ? `build: ${applied.title} · ${dm(applied.appliedAt || applied.t)}` : 'build: original';
 }
 
 // ---------- console
