@@ -103,7 +103,7 @@ function startServer(engine, hooks = {}) {
       if (req.method !== 'POST' || req.headers['x-daagent'] !== '1') return json(res, 403, { error: 'POST with X-DaAgent: 1 header required' });
       const b = await body(req);
       switch (p) {
-        case '/api/run-now': return json(res, 200, { ok: engine.runNow() });
+        case '/api/run-now': { const ok = engine.runNow(); return json(res, 200, { ok, reason: ok ? undefined : engine.refusal }); }
         case '/api/pause': engine.pause(); return json(res, 200, { ok: true });
         case '/api/resume': engine.resume(); return json(res, 200, { ok: true });
         case '/api/abort': return json(res, 200, { ok: engine.abortRun() });
@@ -159,7 +159,7 @@ function startServer(engine, hooks = {}) {
           if (Object.keys(si).length) c.selfImprove = si;
           config.update(c);
           engine.log(`Settings changed${isRemote ? ' from phone' : ''}: ${Object.keys(b).join(', ')}`, 'info');
-          if ((c.schedule || c.marketing) && !engine.run && !engine.marketer.run) engine.tick(); else engine.broadcast();
+          if (c.schedule) engine.scheduleChanged(); else if (c.marketing && !engine.run && !engine.marketer.run) engine.tick(); else engine.broadcast();
           return json(res, 200, { ok: true });
         }
       }

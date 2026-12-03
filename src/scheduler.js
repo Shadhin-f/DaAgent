@@ -41,7 +41,7 @@ function decide({ now, block, lastUserTs, runs, limits, cfg, paused }) {
     return { action: 'run', mode: 'idle', reason: 'No active 5h window — opening one and building now', deadline: now + work };
   }
 
-  const ranHere = (runs || []).some(r => r.start >= block.start - MIN && r.start < block.end);
+  const ranHere = (runs || []).some(r => !r.held && r.start >= block.start - MIN && r.start < block.end);
   if (ranHere) return { action: 'wait', reason: 'Already worked this window — next window after reset', nextAt: block.end };
 
   const lastHourStart = block.end - s.lastHourMinutes * MIN;
@@ -86,7 +86,7 @@ function decideSlots({ now, block, lastUserTs, runs, limits, s }) {
 
   // a slot is "used" by a run of this window that was started for that slot (identity survives window re-estimates),
   // or by any other run (manual / auto mode) that started inside it
-  const inWindow = (r) => r.start >= block.start - 10 * MIN && r.start < block.end;
+  const inWindow = (r) => !r.held && r.start >= block.start - 10 * MIN && r.start < block.end;   // held runs did no work
   const used = (sl, a, b) => (runs || []).some(r => inWindow(r) &&
     (Array.isArray(r.slot) ? r.slot[0] === sl[0] && r.slot[1] === sl[1] : r.start >= a - MIN && r.start < b));
   for (const sl of slots) {

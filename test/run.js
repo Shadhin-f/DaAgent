@@ -81,6 +81,11 @@ t('all slots done -> wait for the reset', () => {
   const d = decide({ now, block, runs: [], cfg: ccfg });
   assert.equal(d.action, 'wait'); assert.equal(d.nextAt, block.end);
 });
+t('a session that only waited for you does not use up the slot', () => {
+  const block = { start: now - 2.5 * H, end: now + 2.5 * H };
+  const d = decide({ now, block, runs: [{ start: now - 25 * MIN, end: now - 25 * MIN + 3000, slot: [120, 180], held: true }], cfg: ccfg });
+  assert.equal(d.action, 'run'); assert.deepEqual(d.slot, [120, 180]);
+});
 t('no window + slot at +0:00 -> start now; otherwise open a window with a ping', () => {
   const d = decide({ now, block: null, runs: [], cfg: ccfg });
   assert.equal(d.action, 'run'); assert.equal(d.deadline, now + 30 * MIN);
@@ -168,6 +173,7 @@ console.log('approvals');
   process.env.DAAGENT_NO_TUNNEL = '1';
   const { Engine } = require('../src/engine');
   const e = new Engine();
+  e.state.paused = true;   // never start a real session from a test (directives trigger a tick)
   const p1 = e.requestPermission({ tool: 'Bash', input: { command: 'cd x && rm -rf build && npm test' }, label: 'T1', model: 'sonnet' });
   const pending = e.snapshot().permissions;
   t('request is queued with keys per command word', () => { assert.equal(pending.length, 1); assert.deepEqual(pending[0].keys, ['Bash:rm', 'Bash:npm']); assert.ok(!('resolve' in pending[0])); });
@@ -186,6 +192,60 @@ console.log('approvals');
     e.addDirective('Make it a CLI first');
     assert.match(e.pipeline.context(e.state.current), /^OWNER DIRECTIVES[\s\S]*Make it a CLI first/);
   });
+  console.log('workflow + schedule sync');
+  {
+    const fs = require('fs'), cfgm = require('../src/config');
+    const { approvalArgs, SAFE_TOOLS } = require('../src/claude');
+    const ac = { approvalMode: 'auto', permissionMode: 'auto' };
+    t('Haiku workers can edit files under "auto" permissions (classifier is not available for Haiku)', () => {
+      const a = approvalArgs(ac, { model: 'haiku', tools: 'build' });
+      assert.equal(a[a.indexOf('--permission-mode') + 1], 'acceptEdits'); assert.equal(a[a.indexOf('--allowedTools') + 1], SAFE_TOOLS.join(','));
+      assert.equal(approvalArgs(ac, { model: 'sonnet', tools: 'build' }).at(-1), 'auto');
+      assert.equal(approvalArgs(ac, { model: 'haiku', tools: 'none' }).at(-1), 'auto');
+    });
+    // a task is only done when files changed
+    const os = require('os'), path = require('path'), git = require('../src/git');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'da-task-'));
+    await git.run('git', ['init', '-q'], dir); await git.run('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init'], dir);
+    await git.run('git', ['config', 'user.name', 't'], dir); await git.run('git', ['config', 'user.email', 't@t'], dir);
+    const pl = e.pipeline, proj = { dir, notes: [], tasks: [], plan: { test_command: '' }, name: 'T', idea: { name: 'T' } };
+    const oc = pl.call, ov = pl.verify, run = { tasksDone: 0, hardDeadline: Date.now() + 3600e3 };
+    pl.verify = async () => ({ ok: true }); pl.context = () => '';
+    pl.call = async () => ({ ok: true, summary: 'Permission system blocks writes; documented the fix' });
+    const t1 = { id: 'F1', kind: 'fix', title: 'x', difficulty: 1, attempts: 0, status: 'pending', briefed: true };
+    await pl.doTask(proj, t1, run);
+    t('a worker that changed nothing does not get the task ticked off', () => { assert.equal(t1.status, 'pending'); assert.equal(t1.attempts, 1); assert.match(t1.lastError, /No project files were changed/); });
+    pl.call = async () => { fs.writeFileSync(path.join(dir, 'a.js'), '1'); return { ok: true, summary: 'fixed' }; };
+    await pl.doTask(proj, t1, run);
+    t('a real code change completes the task', () => assert.equal(t1.status, 'done'));
+    const t2 = { id: 'F2', kind: 'fix', title: 'y', difficulty: 1, attempts: 0, status: 'pending', briefed: true };
+    pl.call = async () => ({ ok: true, summary: 'ALREADY DONE — a.js:1 already handles it' });
+    await pl.doTask(proj, t2, run);
+    t('"already done" with evidence completes without a change', () => assert.equal(t2.status, 'done'));
+    pl.call = oc; pl.verify = ov; delete pl.context;
+
+    // a project waiting for the owner holds instead of burning slots
+    const cur = e.state.current;
+    cur.awaitingOwner = true; cur.blocked = { reason: 'stuck', at: Date.now() };
+    t('Run now is refused with the reason while the project needs you', () => { assert.equal(e.runNow(), false); assert.match(e.refusal, /needs you/); assert.equal(e.run, null); });
+    t('the snapshot tells the UI the project needs you', () => { const s = e.snapshot(); assert.equal(s.project.awaitingOwner, true); assert.equal(s.project.blocked.reason, 'stuck'); });
+    e.addDirective('Fix the config loading first');
+    t('a directive unblocks the project', () => { assert.equal(cur.awaitingOwner, false); assert.equal(e.holdReason(), null); });
+
+    // changing the schedule moves a running session's end
+    const W0 = Date.now() - 100 * MIN;
+    e.window = { start: W0, end: W0 + 300 * MIN };
+    cfgm.update({ schedule: { mode: 'custom', slots: [[90, 120]] } });
+    e.run = { id: 'r', start: Date.now() - 5 * MIN, mode: 'slot', slot: [90, 120], deadline: W0 + 120 * MIN, hardDeadline: W0 + 125 * MIN };
+    cfgm.update({ schedule: { slots: [[90, 150]] } }); e.scheduleChanged();
+    t('extending the current slot extends the running session', () => { assert.equal(e.run.deadline, W0 + 150 * MIN); assert.deepEqual(e.run.slot, [90, 150]); });
+    cfgm.update({ schedule: { slots: [[240, 300]] } }); e.scheduleChanged();
+    t('removing the current slot stops the session after the current step', () => assert.ok(e.run.deadline <= Date.now()));
+    e.run = { id: 'm', start: Date.now(), mode: 'manual', deadline: Date.now() + 30 * MIN };
+    const dl = e.run.deadline; e.scheduleChanged();
+    t('a manual session keeps its budget', () => assert.equal(e.run.deadline, dl));
+    e.run = null; e.window = null; cfgm.update({ schedule: { mode: 'auto', slots: [[240, 300]] } });
+  }
   console.log('marketing');
   const { decideMarketing, canPost, socialCard } = require('../src/marketing');
   const mcfg = structuredClone(DEFAULTS);

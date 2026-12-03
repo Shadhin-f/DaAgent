@@ -60,7 +60,7 @@ function renderFlow() {
   const phases = S.phases, p = S.project;
   const cur = p ? phases.findIndex(x => x.id === p.phase) : -1;
   const liveModel = S.activity?.model;
-  const key = `${cur}|${!!S.run}|${liveModel}|${phases.length}`;
+  const key = `${cur}|${!!S.run}|${liveModel}|${phases.length}|${p?.progress}|${p?.awaitingOwner}`;
   if (key === flowKey) return; flowKey = key;
   const svg = $('#flowSvg'); svg.innerHTML = '';
   const defs = el('defs', {}, svg);
@@ -109,7 +109,8 @@ function renderFlow() {
     const md = el('text', { x, y: top ? y - 44 : y + 66, class: 'node-mdl' }, grp); md.textContent = MODEL_LBL[model] || model;
     const title = el('title', {}, grp); title.textContent = `${ph.id} — ${MODEL_LBL[ph.model] || ph.model}`;
   });
-  $('#flowHint').textContent = p ? `${p.phase.toUpperCase()} · ${p.progress}%` : 'awaiting next session';
+  $('#flowHint').textContent = p ? `${p.phase.toUpperCase()} · ${p.progress}%${p.awaitingOwner ? ' · ⚠ NEEDS YOU' : ''}` : 'awaiting next session';
+  $('#flowHint').title = p?.blocked?.reason || '';
 }
 
 // ---------- window ring
@@ -312,7 +313,7 @@ function renderPerms() {
 $('#permToast').onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b) return; post('/api/permission', { id: b.closest('.perm-card').dataset.id, decision: b.dataset.act === 'deny' ? 'deny' : 'allow', always: b.dataset.act === 'always' }); };
 
 // ---------- controls
-$('#btnRun').onclick = () => post('/api/run-now');
+$('#btnRun').onclick = async () => { const r = await post('/api/run-now'); if (r && !r.ok && r.reason) $('#decision').textContent = '⚠ ' + r.reason; };
 $('#btnPause').onclick = () => post(S?.paused ? '/api/resume' : '/api/pause');
 $('#btnWidget').onclick = () => post('/api/toggle-widget');
 $('#ideaForm').onsubmit = (e) => { e.preventDefault(); const v = $('#ideaIn').value.trim(); if (v) post('/api/idea', { text: v }); $('#ideaIn').value = ''; };

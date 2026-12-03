@@ -301,18 +301,24 @@ class Pipeline {
     }
     const model = route(task.difficulty, task.attempts);
     task.model = model;
+    const before = await git.treeState(p.dir);
     const r = await this.call(p, run, { label: `${task.id} ${task.title}`, model, cwd: p.dir, tools: 'build', effort: EFFORT[task.kind],
       system: P.WORKER_SYSTEM(task.kind === 'fix' ? 'fixer' : 'builder'), prompt: P.build(task, this.context(p), p.plan.test_command, task.lastError) });
     if (r.timedOut) { await git.commit(p.dir, `wip: ${task.title}`); return; } // resume next window, attempt not counted
     const v = await this.verify(p);
-    if (r.ok && v.ok) {
+    // a task only counts when the code really changed (or the worker shows it was already done):
+    // a worker that was blocked from editing must not tick the box with a write-up of the fix
+    const changed = (await git.treeState(p.dir)) !== before;
+    const already = /ALREADY DONE/i.test(r.summary || r.text || '');
+    if (r.ok && v.ok && !changed && !already) r.error = 'No project files were changed. ' + (r.summary || r.text || '').slice(0, 400);
+    if (r.ok && v.ok && (changed || already)) {
       task.status = 'done';
       this.note(p, `✓ ${task.id} ${task.title} [${model}] ${r.summary}`);
       await git.commit(p.dir, `${task.kind === 'fix' ? 'fix' : 'feat'}: ${task.title}`);
       run.tasksDone = (run.tasksDone || 0) + 1;
     } else {
       task.attempts++;
-      task.lastError = (v.ok ? r.error : v.tail).slice(-1200);
+      task.lastError = String(v.ok ? r.error || 'the worker did not finish' : v.tail).slice(-1200);
       this.note(p, `✗ ${task.id} attempt ${task.attempts} failed [${model}] → escalating`);
       if (task.attempts >= this.cfg.build.maxAttemptsPerTask) {   // never skip: retry next window with a stronger model and a fresh brief
         Object.assign(task, gate.stall(task, run.hardDeadline));

@@ -17,7 +17,13 @@ const SAFE_TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'TodoWrite', 'WebSe
   'Bash(ls *)', 'Bash(mkdir *)', 'Bash(git status *)', 'Bash(git diff *)', 'Bash(python -m pytest *)', 'Bash(pip install *)'];
 
 function approvalArgs(cfg, o) {
-  if (cfg.approvalMode !== 'remote' || o.tools === 'none' || o.tools === 'web') return ['--strict-mcp-config', '--permission-mode', cfg.permissionMode];
+  if (cfg.approvalMode !== 'remote' || o.tools === 'none' || o.tools === 'web') {
+    // The 'auto' safety classifier is not available for Haiku: under it every Write/Edit/Bash call is silently denied in -p mode,
+    // so Haiku "finished" tasks without changing a file. Give Haiku file edits + the same safe command list instead.
+    if (cfg.permissionMode === 'auto' && o.model === 'haiku' && o.tools && !['none', 'web', 'read'].includes(o.tools))
+      return ['--strict-mcp-config', '--permission-mode', 'acceptEdits', '--allowedTools', SAFE_TOOLS.join(',')];
+    return ['--strict-mcp-config', '--permission-mode', cfg.permissionMode];
+  }
   const remote = require('./remote');
   const mcp = { mcpServers: { daagent: { command: process.execPath, args: [path.join(__dirname, 'permission-mcp.js')],
     env: { ELECTRON_RUN_AS_NODE: '1', DAAGENT_PORT: String(cfg.port), DAAGENT_INTERNAL_KEY: remote.INTERNAL_KEY, DAAGENT_LABEL: (o.label || '').slice(0, 120), DAAGENT_MODEL: o.model } } } };
@@ -150,4 +156,4 @@ function tryJson(t) {
   try { return JSON.parse(t.slice(s, e + 1)); } catch { return null; }
 }
 
-module.exports = { runClaude, tierOf, killTree, killAll, TOOLSETS, SAFE_TOOLS, CLAUDE_BIN };
+module.exports = { runClaude, approvalArgs, tierOf, killTree, killAll, TOOLSETS, SAFE_TOOLS, CLAUDE_BIN };

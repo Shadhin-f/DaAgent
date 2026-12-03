@@ -17,7 +17,7 @@
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   window.SlotEditor = function (root, { post, toast }) {
-    let S = null, draft = null, dirty = false, paint = null;
+    let S = null, draft = null, dirty = false, paint = null, base = '';
     root.classList.add('se');
     root.innerHTML = `
       <div class="se-mode"><button data-m="auto">AUTO <small>smart timing</small></button><button data-m="custom">MY SLOTS <small>times I pick</small></button></div>
@@ -44,8 +44,9 @@
     q('[data-save]').onclick = async () => {
       const slots = toSlots(draft);
       if (!slots.length) { toast?.('Pick at least one slot'); return; }
+      dirty = false;   // the state push for this save may arrive before the reply
       const r = await post('/api/config', { scheduleMode: 'custom', slots });
-      if (r) { dirty = false; toast?.('Schedule saved — DaAgent follows your slots'); }
+      if (r?.ok) { toast?.('Schedule saved — DaAgent follows your slots'); } else { draft = toCells(slots, n()); dirty = !same(slots, S.config.slots); draw(); toast?.('Not saved — is DaAgent reachable?'); }
     };
     q('.se-mode').onclick = async (e) => {
       const b = e.target.closest('[data-m]'); if (!b || !S || b.dataset.m === S.config.scheduleMode) return;
@@ -90,7 +91,14 @@
     return {
       update(state) {
         S = state;
-        if (!dirty || !draft || draft.length !== n()) { draft = toCells(S.config.slots, n()); dirty = false; }
+        const saved = JSON.stringify(S.config.slots);
+        // reload the grid when nothing is being edited, when the slots were saved elsewhere (phone ↔ desktop, Tell DaAgent),
+        // or when the edit now matches what is saved
+        if (!dirty || !draft || draft.length !== n() || saved !== base || same(toSlots(draft), S.config.slots)) {
+          if (dirty && saved !== base && base) toast?.('Schedule was changed on another device — showing the saved slots');
+          draft = toCells(S.config.slots, n()); dirty = false;
+        }
+        base = saved;
         draw();
       }
     };

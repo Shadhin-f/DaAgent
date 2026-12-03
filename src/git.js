@@ -45,6 +45,12 @@ async function init(dir) {
   await run('git', ['init', '-b', 'main'], dir);
 }
 
+/** Fingerprint of the working tree + HEAD: differs after any file change or commit. */
+async function treeState(dir) {
+  const [h, s] = await Promise.all([run('git', ['rev-parse', 'HEAD'], dir), run('git', ['status', '--porcelain'], dir)]);
+  return h.out + '|' + s.out;
+}
+
 async function commit(dir, message) {
   await run('git', ['add', '-A'], dir);
   const s = await run('git', ['status', '--porcelain'], dir);
@@ -78,4 +84,4 @@ async function setTopics(dir, owner, slug, tags = []) {
   await gh(['repo', 'edit', `${owner}/${slug}`, ...topics.flatMap(t => ['--add-topic', t])], dir);
 }
 
-module.exports = { run, gh, ghStatus, listRepos, init, commit, publish, setTopics };
+module.exports = { run, gh, ghStatus, listRepos, init, commit, treeState, publish, setTopics };

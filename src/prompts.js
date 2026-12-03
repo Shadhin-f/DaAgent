@@ -103,7 +103,9 @@ ${task.detail}
 Acceptance: ${task.acceptance}
 ${task.guidance ? 'Guidance from the lead (Opus): ' + task.guidance : ''}
 ${lastError ? `\nPREVIOUS ATTEMPT FAILED VERIFICATION — fix this:\n${lastError}\n` : ''}
-When done, verify with: ${testCommand || '(a quick smoke run of what you changed)'}. Fix failures before finishing. Keep changes focused.`;
+When done, verify with: ${testCommand || '(a quick smoke run of what you changed)'}. Fix failures before finishing. Keep changes focused.
+You must change the project files. If a tool call is denied, say so plainly and stop: never write the fix up as a document instead.
+Only if the task is ALREADY fully done in the code (no change needed), end with "SUMMARY: ALREADY DONE — <file:line evidence>".`;
 }
 
 function review(context, testCommand, plannedTasks = []) {

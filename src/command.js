@@ -124,7 +124,7 @@ class Commander {
         const patch = { schedule: {} };
         if (a.mode === 'auto' || a.mode === 'custom') patch.schedule.mode = a.mode;
         if (Array.isArray(a.slots)) { const s = normalizeSlots(a.slots, config.get().schedule.windowHours * 60); if (!s.length) throw new Error('no valid slots'); patch.schedule.slots = s; patch.schedule.mode ??= 'custom'; }
-        config.update(patch); if (!E.run && !M.run) E.tick();
+        config.update(patch); E.scheduleChanged();
         return `schedule → ${patch.schedule.mode || config.get().schedule.mode}${patch.schedule.slots ? ' ' + patch.schedule.slots.map(([x, y]) => `+${x / 60 | 0}:${String(x % 60).padStart(2, '0')}–${y / 60 | 0}:${String(y % 60).padStart(2, '0')}`).join(', ') : ''}`;
       }
       case 'set_settings': {
@@ -148,7 +148,7 @@ class Commander {
       }
       case 'pause': E.pause(); return 'paused';
       case 'resume': E.resume(); return 'resumed';
-      case 'run_build_now': return E.runNow() ? 'build session started' : 'build not started (busy)';
+      case 'run_build_now': if (E.runNow()) return 'build session started'; throw new Error(E.refusal || 'busy');
       case 'run_marketing_now': return E.marketNow() ? 'marketing session started' : 'marketing not started (busy)';
       case 'stop_session': return E.abortRun() ? 'session stopping' : 'nothing running';
       case 'directive': if (!a.text) throw new Error('empty'); E.addDirective(a.text); return `directive: “${a.text.slice(0, 80)}”`;

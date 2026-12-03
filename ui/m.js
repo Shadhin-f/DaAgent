@@ -102,7 +102,7 @@ function render(prev) {
   const mr = S.marketing?.run;
   $('#heroSt').textContent = { working: 'WORKING', waiting: 'STANDBY', paused: 'PAUSED', idle: 'IDLE', marketing: 'MARKETING' }[st] || st.toUpperCase();
   $('#heroSub').textContent = S.run ? S.run.reason : mr ? '📣 ' + (mr.reason || 'marketing') : (S.decision?.reason || '');
-  $('#hdrSub').textContent = S.project ? `${S.project.name} · ${S.project.phase} ${S.project.progress}%` : (S.decision?.reason || '');
+  $('#hdrSub').textContent = S.project ? `${S.project.name} · ${S.project.phase} ${S.project.progress}%${S.project.awaitingOwner ? ' · ⚠ needs you' : ''}` : (S.decision?.reason || '');
   $('#bRun').disabled = !!(S.run || mr);
   $('#bPause').textContent = S.paused ? '▶ RESUME' : '⏸ PAUSE';
   $('#bAbort').hidden = !(S.run || mr);
@@ -218,7 +218,7 @@ function tick() {
 setInterval(tick, 1000);
 
 // ---------- controls
-$('#bRun').onclick = async () => { if (await post('/api/run-now')) toast('Session starting'); };
+$('#bRun').onclick = async () => { const r = await post('/api/run-now'); toast(r?.ok ? 'Session starting' : (r?.reason || 'Not possible right now')); };
 $('#bPause').onclick = () => post(S?.paused ? '/api/resume' : '/api/pause').then(() => toast(S?.paused ? 'Resumed' : 'Pausing after current step'));
 $('#bAbort').onclick = () => { if (confirm('Stop the current session now? Work so far is committed.')) post('/api/abort').then(() => toast('Stopping…')); };
 $('#bSkip').onclick = async () => { if (!confirm('Shelve the current project? DaAgent will invent a new one next session.')) return; const r = await post('/api/skip-project'); toast(r?.ok ? 'Project shelved' : 'Only possible while no session is running'); };

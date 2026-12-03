@@ -173,6 +173,34 @@ class Engine extends EventEmitter {
       this.log(`📣 Directive for ${p.name}: ${text}`, 'notify');
     } else { this.addIdea(text); }
     this.save(); this.broadcast();
+    if (!this.run && !this.marketer.run) setTimeout(() => this.tick(), 500);   // unblocked: use the current slot right away
+  }
+
+  /** Why a build session would only sit idle right now (the project waits for the owner), or null. */
+  holdReason() {
+    const p = this.state.current;
+    return p?.awaitingOwner ? `${p.name} needs you: send a directive in Tell DaAgent (or shelve it) and it continues in your next slot` : null;
+  }
+
+  /** The owner changed the schedule: re-decide now, and move a running session's end to the new slots. */
+  scheduleChanged() {
+    const r = this.run;
+    if (!r) { if (!this.marketer.run) this.tick(); else this.broadcast(); return; }
+    const cfg = config.get(), s = cfg.schedule, now = Date.now(), w = this.window;
+    if (r.mode !== 'slot' && !(s.mode === 'custom' && r.mode === 'last-hour')) return this.broadcast();   // manual / idle sessions keep their budget
+    let deadline = r.deadline, slot = r.slot;
+    if (s.mode === 'custom' && w?.start) {
+      const end = w.end - 2 * MIN;
+      const cur = normalizeSlots(s.slots, s.windowHours * 60).find(([a, b]) => now >= w.start + a * MIN - MIN && now < w.start + b * MIN);
+      if (cur) { slot = cur; deadline = Math.min(w.start + cur[1] * MIN, end); }
+      else { slot = undefined; deadline = now; }     // no slot covers now any more: finish the current step and stop
+    } else if (s.mode === 'auto') { slot = undefined; deadline = Math.min(r.start + s.workMinutes * MIN, w?.end ? w.end - 2 * MIN : Infinity); }
+    if (Math.abs(deadline - r.deadline) > 30_000 || String(slot) !== String(r.slot)) {
+      r.deadline = deadline; r.hardDeadline = deadline + s.graceMinutes * MIN; r.slot = slot;
+      this.log(deadline <= now ? 'Schedule changed: this session is outside your slots now, so it stops after the current step'
+        : `Schedule changed: this session now runs until ${new Date(deadline).toLocaleTimeString()}`, 'info');
+    }
+    this.save(); this.broadcast();
   }
 
   marketNow() {
@@ -246,7 +274,7 @@ class Engine extends EventEmitter {
       project: p && { id: p.id, name: p.name, slug: p.slug, phase: p.phase, progress: p.progress, repoUrl: p.repoUrl, idea: p.idea,
         plan: p.plan && { summary: p.plan.summary, run_command: p.plan.run_command, test_command: p.plan.test_command },
         tasks: p.tasks.map(t => ({ id: t.id, title: t.title, kind: t.kind, status: t.status, difficulty: t.difficulty, attempts: t.attempts, model: t.model })),
-        notes: p.notes.slice(-8), lastReview: p.lastReview, cost: p.cost, dir: p.dir, directives: (p.directives || []).slice(-10) },
+        notes: p.notes.slice(-8), lastReview: p.lastReview, cost: p.cost, awaitingOwner: !!p.awaitingOwner, blocked: p.blocked || null, dir: p.dir, directives: (p.directives || []).slice(-10) },
       marketing: this.marketer.snapshot(), scout: this.scout.snapshot(),
       commands: this.commander.snapshot(), self: this.self.snapshot(),
       permissions: [...this.perms.values()].map(({ timer, resolve, ...x }) => x),
@@ -303,6 +331,8 @@ class Engine extends EventEmitter {
       this.lastProbe = now; this.probe();
     }
     this.decision = decide({ now, block, lastUserTs, runs: this.state.runs, limits: this.state.limits, cfg: config.get(), paused: this.state.paused });
+    const hold = this.holdReason();
+    if (hold && (this.decision.action === 'run' || this.decision.action === 'anchor')) this.decision = { action: 'wait', reason: hold, held: true };
     this.state.status = this.state.paused ? 'paused' : 'waiting';
     if (this.decision.action === 'run') this.startRun(this.decision.reason, this.decision.deadline, this.decision.mode, this.decision.slot);
     else if (this.decision.action === 'anchor' && now - (this.lastProbe || 0) > 3 * MIN) {
@@ -327,7 +357,8 @@ class Engine extends EventEmitter {
   }
 
   runNow() {
-    if (this.run || this.marketer.run?.kind === 'daily') return false;
+    if (this.run || this.marketer.run?.kind === 'daily') { this.refusal = 'A session is already running'; return false; }
+    if (this.holdReason()) { this.refusal = this.holdReason(); return false; }
     const cfg = config.get();
     this.state.paused = false;
     const L = this.state.limits;
@@ -383,11 +414,14 @@ class Engine extends EventEmitter {
       const p = this.state.current;
       if (p?.dir && p.slug) { await git.commit(p.dir, 'wip: end of DaAgent session').catch(() => { }); if (p.repoUrl) await this.pipeline.publishRepo(p, false).catch(() => { }); }
       run.end = Date.now(); run.endReason = endReason;
+      const idle = !run.calls && !run.tasksDone;
+      if (idle && endReason === 'waiting for you') run.held = true;   // did nothing: does not use up the work slot
       this.run = null; this.activity = null; this.stopRequested = false;
       this.state.status = this.state.paused ? 'paused' : 'waiting';
       this.emit('working', false);
       const mins = Math.round((run.end - run.start) / MIN);
-      this.notify('⏸ DaAgent session complete', `${mins} min · ${run.tasksDone} tasks · ${p ? `${p.name} at ${p.progress}% (${p.phase})` : 'project shipped'} · ${endReason}`);
+      if (idle) this.log(`⏸ Session ended without work: ${endReason}`, 'info');
+      else this.notify('⏸ DaAgent session complete', `${mins} min · ${run.tasksDone} tasks · ${p ? `${p.name} at ${p.progress}% (${p.phase})` : 'project shipped'} · ${endReason}`);
       this.save();
       setTimeout(() => this.tick(), 2000);
     }
