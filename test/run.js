@@ -517,6 +517,14 @@ console.log('approvals');
     setTimeout(() => require('fs').writeFileSync(RES, JSON.stringify({ jobId: 'jp', result: 'ok', at: Date.now() })), 1000);   // updater confirms health later
     await new Promise(r => setTimeout(r, 7000));
     t('the new version picks up the health result even when it arrives after boot', () => assert.equal(si3.s.jobs.find(x => x.id === 'jp').status, 'applied'));
+    {
+      const os = require('os'), path = require('path'), fs = require('fs');
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'da-jn-')), target = path.join(root, 'live_nm'), wt = path.join(root, 'wt');
+      fs.mkdirSync(target); fs.writeFileSync(path.join(target, 'pkg.js'), 'x'); fs.mkdirSync(wt);
+      fs.symlinkSync(target, path.join(wt, 'node_modules'), 'junction');
+      SI.unlinkJunction(path.join(wt, 'node_modules')); fs.rmSync(wt, { recursive: true, force: true });
+      t('removing a sandbox never deletes the live node_modules it links to', () => { assert.ok(fs.existsSync(path.join(target, 'pkg.js'))); assert.ok(!fs.existsSync(wt)); });
+    }
     t('protected files include the security-critical ones', () => { for (const f of ['src/remote.js', 'src/server.js', 'src/permission-mcp.js', 'src/self.js', 'scripts/self-update.js']) assert.ok(SI.PROTECTED.includes(f)); });
     t('command "self_change" queues a self-update', () => { const n = si.s.jobs.length; e.commander.exec({ type: 'self_change', text: 'Add a cost chart', title: 'Cost chart' }); assert.equal(si.s.jobs.length, n + 1); });
     const sm = await SI.smoke(cfgm.ROOT);

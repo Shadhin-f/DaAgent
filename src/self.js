@@ -49,6 +49,24 @@ const nodeRun = (args, cwd, timeout) => new Promise((resolve) => execFile(proces
   (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout).trim(), err: String(stderr).trim() || err?.message || '' })));
 const gitc = (args, cwd = ROOT, timeout) => git.run('git', args, cwd, timeout);
 
+/** Remove a junction/symlink itself, never what it points to. */
+function unlinkJunction(p) {
+  try { if (fs.lstatSync(p).isSymbolicLink()) fs.unlinkSync(p); } catch { }
+}
+/** Delete sandboxes no job is using any more (safely: links first). */
+function sweepSandboxes(keep = []) {
+  let names = []; try { names = fs.readdirSync(SELF_DIR); } catch { return 0; }
+  let n = 0;
+  for (const name of names) {
+    const d = path.join(SELF_DIR, name);
+    if (keep.includes(d)) continue;
+    unlinkJunction(path.join(d, 'node_modules'));
+    if (fs.existsSync(path.join(d, 'node_modules'))) continue;   // never recurse into a node_modules we could not unlink
+    try { fs.rmSync(d, { recursive: true, force: true }); n++; } catch { }
+  }
+  return n;
+}
+
 function fileMap(dir) {
   const out = [];
   for (const sub of ['src', 'ui', 'electron', 'scripts', 'test']) {
@@ -117,6 +135,8 @@ class SelfImprover {
     this.busy = null;              // job id being built / applied
     for (const j of this.s.jobs) if (['building', 'verifying', 'reviewing', 'queued'].includes(j.status)) { j.status = 'queued'; j.steps.push({ t: Date.now(), text: 'restarted — building again' }); }
     this.readUpdateResult();
+    // leftover sandboxes from older versions still link to the live node_modules: remove them safely
+    if (!process.env.DAAGENT_TEST) sweepSandboxes(this.s.jobs.filter(j => ['ready', 'needs_approval'].includes(j.status)).map(j => j.dir));
   }
   save() { clearTimeout(this._t); this._t = setTimeout(() => store.save('self', { ...this.s, jobs: this.s.jobs.slice(-30), proposals: this.s.proposals.slice(-30) }), 300); }
   cfg() { return config.get().selfImprove; }
@@ -296,7 +316,13 @@ class SelfImprover {
   }
 
   async cleanup(j) {
-    if (j.dir && fs.existsSync(j.dir)) await gitc(['worktree', 'remove', '--force', j.dir]);
+    if (j.dir && fs.existsSync(j.dir)) {
+      // The sandbox's node_modules is a junction to the LIVE node_modules. On Windows, `git worktree remove --force`
+      // and recursive deletes follow it and wipe DaAgent's real packages, so remove the link itself first.
+      unlinkJunction(path.join(j.dir, 'node_modules'));
+      await gitc(['worktree', 'remove', '--force', j.dir]);
+      if (fs.existsSync(j.dir)) { unlinkJunction(path.join(j.dir, 'node_modules')); try { fs.rmSync(j.dir, { recursive: true, force: true }); } catch { } }
+    }
     await gitc(['worktree', 'prune']);
   }
   async discard(id) {
@@ -382,4 +408,4 @@ class SelfImprover {
   }
 }
 
-module.exports = { SelfImprover, PROTECTED, runTests, smoke, fileMap };
+module.exports = { SelfImprover, PROTECTED, runTests, smoke, fileMap, unlinkJunction, sweepSandboxes };
