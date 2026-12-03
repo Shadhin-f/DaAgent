@@ -62,6 +62,7 @@ class Tunnel {
     this.engine.log('Tailscale is ready — moving the phone remote to its permanent link', 'notify');
     clearInterval(this.watchT); this.watchT = null;
     this.killQuick();
+    this.url = null; this.engine.onTunnel(null);   // the temporary link is gone; don't health-check or show it
     this.startTailscale();
   }
 

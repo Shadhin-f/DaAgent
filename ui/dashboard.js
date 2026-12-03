@@ -271,10 +271,16 @@ function addLog(e) {
 }
 
 // ---------- phone remote pairing
-async function openRemote() {
-  $('#remoteModal').hidden = false;
+// Opening shows the dialog once. While it stays open and the link isn't ready, it refreshes itself in place;
+// it never re-opens after you close it.
+let rmTimer = null;
+function openRemote() { $('#remoteModal').hidden = false; refreshRemote(); }
+async function refreshRemote() {
+  clearTimeout(rmTimer); rmTimer = null;
+  if ($('#remoteModal').hidden) return;
   const r = await fetch('/api/remote/info').then(x => x.json()).catch(() => null);
-  if (!r) return;
+  if ($('#remoteModal').hidden) return;
+  if (!r) { rmTimer = setTimeout(refreshRemote, 3000); return; }
   $('#rmQr').innerHTML = r.qr || `<div style="padding:20px">${r.status === 'connecting' || r.status === 'reconnecting' ? 'Opening the phone link…' : 'Tunnel ' + esc(r.status)}</div>`;
   $('#rmTopic').textContent = r.ntfyTopic; $('#rmUrl').textContent = r.url ? r.url + (r.permanent ? '  ✓ permanent' : '  (temporary)') : '—'; $('#rmLauncher').textContent = r.permanent ? 'not needed (permanent link)' : r.launcher;
   $('#rmStep2').innerHTML = r.permanent ? '<b>2.</b> Add it to your home screen. This link never changes, so it keeps working after restarts, sleep and reboots.'
@@ -284,7 +290,7 @@ async function openRemote() {
   perm.innerHTML = r.setupUrl ? `<b>One step left for your permanent link:</b> <a href="${esc(r.setupUrl)}" target="_blank" rel="noopener">allow Tailscale Funnel</a> (click Enable). The phone link then never changes.`
     : r.permanent ? '' : `<b>Want one permanent link?</b> ${esc(r.hint || 'Install Tailscale and sign in.')} <a href="https://tailscale.com/download/windows" target="_blank" rel="noopener">Get Tailscale</a>. DaAgent switches over by itself.`;
   $('#rmStatus').textContent = `${r.status}${r.paired ? ' · phone paired ✓' : ' · not paired yet'}`;
-  if (!r.qr && !$('#remoteModal').hidden) setTimeout(openRemote, 3000);
+  if (!r.qr || r.setupUrl || r.status !== 'online') rmTimer = setTimeout(refreshRemote, 3000);
 }
 $('#btnRemote').onclick = openRemote;
 const slotEd = SlotEditor($('#slotEditor'), { post });
@@ -303,11 +309,11 @@ try { if (localStorage.getItem('da_mk')) openMk(); } catch { }
 $('#btnSched').onclick = () => { $('#schedModal').hidden = false; };
 $('#schedClose').onclick = () => { $('#schedModal').hidden = true; };
 $('#schedModal').onclick = (e) => { if (e.target.id === 'schedModal') $('#schedModal').hidden = true; };
-const closeRemote = () => { $('#remoteModal').hidden = true; };
+const closeRemote = () => { $('#remoteModal').hidden = true; clearTimeout(rmTimer); rmTimer = null; };
 $('#rmClose').onclick = closeRemote;
 $('#remoteModal').onclick = (e) => { if (e.target.id === 'remoteModal') closeRemote(); };   // click outside
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { closeRemote(); $('#schedModal').hidden = true; closeMk(); $('#evView').hidden = true; } });
-$('#rmRotate').onclick = async () => { if (confirm('Create a new pairing key? Paired phones will need to scan again.')) { await post('/api/remote/rotate'); openRemote(); } };
+$('#rmRotate').onclick = async () => { if (confirm('Create a new pairing key? Paired phones will need to scan again.')) { await post('/api/remote/rotate'); refreshRemote(); } };
 
 // approvals also pop up on the PC
 function renderPerms() {
