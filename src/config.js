@@ -69,7 +69,9 @@ const DEFAULTS = {
   // 'remote'= safe actions auto-allowed, everything else is sent to you (phone/dashboard) to Allow / Deny
   approvalMode: 'auto',
   remote: {
-    enabled: true,            // run a Cloudflare quick tunnel so your phone can reach DaAgent from anywhere
+    enabled: true,            // let your phone reach DaAgent from anywhere
+    provider: 'auto',         // 'auto' = permanent Tailscale Funnel link when Tailscale is set up, else a Cloudflare quick tunnel; or 'tailscale' / 'cloudflare'
+    tailscale: '',            // path to tailscale.exe (found automatically)
     ntfy: true,               // phone push via ntfy.sh (random secret topic)
     useLauncher: true,        // stable home-screen link on GitHub Pages that finds the current tunnel URL
     launcherUrl: '',          // override; default https://<owner>.github.io/DaAgent/remote/

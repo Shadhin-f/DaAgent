@@ -85,10 +85,11 @@ function startServer(engine, hooks = {}) {
     if (p === '/api/state') return json(res, 200, engine.snapshot());
     if (p === '/api/logs') return json(res, 200, engine.logs.slice(-200));
     if (p === '/api/remote/info') {
-      const link = engine.remoteUrl ? remote.pairingLink(engine.remoteUrl) : null;
+      const t = engine.tunnel;
+      const link = engine.remoteUrl ? remote.pairingLink(engine.remoteUrl, t.static) : null;
       let qr = null;
       if (link) try { qr = await require('qrcode').toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#03050bff', light: '#e8fbffff' } }); } catch { }
-      return json(res, 200, { url: engine.remoteUrl, status: engine.tunnel.status, link, qr, ntfyTopic: remote.state.ntfyTopic, paired: !!remote.state.pairedAt, launcher: remote.launcherUrl() });
+      return json(res, 200, { url: engine.remoteUrl, status: t.status, provider: t.provider, permanent: t.static, setupUrl: t.setupUrl, hint: t.hint, link, qr, ntfyTopic: remote.state.ntfyTopic, paired: !!remote.state.pairedAt, launcher: remote.launcherUrl() });
     }
 
     if (p.startsWith('/mk/card/')) {      // social card images (paired phone / local only, behind the gate above)

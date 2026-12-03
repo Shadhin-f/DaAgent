@@ -275,8 +275,14 @@ async function openRemote() {
   $('#remoteModal').hidden = false;
   const r = await fetch('/api/remote/info').then(x => x.json()).catch(() => null);
   if (!r) return;
-  $('#rmQr').innerHTML = r.qr || `<div style="padding:20px">${r.status === 'connecting' || r.status === 'reconnecting' ? 'Opening Cloudflare tunnel…' : 'Tunnel ' + esc(r.status)}</div>`;
-  $('#rmTopic').textContent = r.ntfyTopic; $('#rmUrl').textContent = r.url || '—'; $('#rmLauncher').textContent = r.launcher;
+  $('#rmQr').innerHTML = r.qr || `<div style="padding:20px">${r.status === 'connecting' || r.status === 'reconnecting' ? 'Opening the phone link…' : 'Tunnel ' + esc(r.status)}</div>`;
+  $('#rmTopic').textContent = r.ntfyTopic; $('#rmUrl').textContent = r.url ? r.url + (r.permanent ? '  ✓ permanent' : '  (temporary)') : '—'; $('#rmLauncher').textContent = r.permanent ? 'not needed (permanent link)' : r.launcher;
+  $('#rmStep2').innerHTML = r.permanent ? '<b>2.</b> Add it to your home screen. This link never changes, so it keeps working after restarts, sleep and reboots.'
+    : '<b>2.</b> Add it to your home screen. The launcher link always finds DaAgent, even after the tunnel link changes.';
+  const perm = $('#rmPerm');
+  perm.hidden = !!r.permanent && !r.setupUrl;
+  perm.innerHTML = r.setupUrl ? `<b>One step left for your permanent link:</b> <a href="${esc(r.setupUrl)}" target="_blank" rel="noopener">allow Tailscale Funnel</a> (click Enable). The phone link then never changes.`
+    : r.permanent ? '' : `<b>Want one permanent link?</b> ${esc(r.hint || 'Install Tailscale and sign in.')} <a href="https://tailscale.com/download/windows" target="_blank" rel="noopener">Get Tailscale</a>. DaAgent switches over by itself.`;
   $('#rmStatus').textContent = `${r.status}${r.paired ? ' · phone paired ✓' : ' · not paired yet'}`;
   if (!r.qr && !$('#remoteModal').hidden) setTimeout(openRemote, 3000);
 }

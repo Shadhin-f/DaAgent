@@ -44,7 +44,7 @@ const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { retur
 async function findUrl(beacon) {
   const r = await fetch(`https://ntfy.sh/${encodeURIComponent(beacon)}/json?poll=1&since=72h`, { cache: 'no-store' });
   const lines = (await r.text()).trim().split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } });
-  const urls = lines.filter(m => m && m.event === 'message' && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(m.message || '')).map(m => m.message);
+  const urls = lines.filter(m => m && m.event === 'message' && /^https:\/\/([a-z0-9-]+\.trycloudflare\.com|[a-z0-9-]+\.[a-z0-9-]+\.ts\.net)$/.test(m.message || '')).map(m => m.message);
   return urls.at(-1) || null;
 }
 // A dead quick tunnel still answers (Cloudflare error page), so require DaAgent's own reply.

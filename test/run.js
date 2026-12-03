@@ -192,6 +192,22 @@ console.log('approvals');
     e.addDirective('Make it a CLI first');
     assert.match(e.pipeline.context(e.state.current), /^OWNER DIRECTIVES[\s\S]*Make it a CLI first/);
   });
+  console.log('permanent phone link');
+  {
+    const remote = require('../src/remote'), { tailscaleInfo, Tunnel } = require('../src/tunnel');
+    t('a permanent link pairs the phone directly (no launcher hop)', () => {
+      assert.match(remote.pairingLink('https://pc.tail1.ts.net', true), /^https:\/\/pc\.tail1\.ts\.net\/m#k=/);
+      assert.ok(!remote.pairingLink('https://a-b.trycloudflare.com', false).startsWith('https://a-b.trycloudflare.com'));
+    });
+    t('requests through Tailscale Funnel must be authenticated', () => {
+      assert.equal(remote.isRemote({ headers: { host: 'pc.tail1.ts.net', 'x-forwarded-for': '8.8.8.8' } }), true);
+      assert.equal(remote.isRemote({ headers: { host: '127.0.0.1:' + require('../src/config').get().port } }), false);
+    });
+    const ti = await tailscaleInfo();
+    t('Tailscale detection reports its state (installed or not)', () => assert.equal(typeof ti.installed, 'boolean'));
+    const launcher = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'remote', 'index.html'), 'utf8');
+    t('the launcher accepts the permanent link from the beacon', () => assert.ok(launcher.includes(String.raw`\.ts\.net)$/`)));
+  }
   console.log('workflow + schedule sync');
   {
     const fs = require('fs'), cfgm = require('../src/config');

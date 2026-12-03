@@ -47,10 +47,11 @@
       <div id="rmQr" class="rm-qr">Starting tunnel…</div>
       <div class="rm-info">
         <p><b>1.</b> Scan this QR code with your phone's camera. It pairs your phone and opens the remote.</p>
-        <p><b>2.</b> Add it to your home screen. The launcher link always finds DaAgent, even after the tunnel link changes.</p>
+        <p id="rmStep2"><b>2.</b> Add it to your home screen. The launcher link always finds DaAgent, even after the tunnel link changes.</p>
+        <div id="rmPerm" class="rm-perm" hidden></div>
         <p><b>3.</b> Install the <b>ntfy</b> app and subscribe to <code id="rmTopic">—</code> to get push alerts for approvals and finished projects.</p>
         <div class="rm-meta">
-          <div>Tunnel: <span id="rmUrl">—</span></div>
+          <div>Link: <span id="rmUrl">—</span></div>
           <div>Launcher: <span id="rmLauncher">—</span></div>
           <div>Status: <span id="rmStatus">—</span></div>
         </div>

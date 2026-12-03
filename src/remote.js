@@ -48,7 +48,7 @@ function isAuthed(req) {
 
 // brute-force protection for pairing (keys are 256-bit, this is defence in depth)
 const fails = new Map();
-function clientIp(req) { return String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '?'); }
+function clientIp(req) { return String(req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?'); }
 function pairAllowed(req) {
   const f = fails.get(clientIp(req));
   return !f || f.count < 8 || Date.now() - f.at > 15 * 60_000;
@@ -68,9 +68,10 @@ const pairCookie = () => `da_s=${encodeURIComponent(R.token)}; Path=/; HttpOnly;
 
 // ---------- launcher / pairing links
 function launcherUrl() { const o = config.get().github.owner; return config.get().remote.launcherUrl || `https://${o.toLowerCase()}.github.io/DaAgent/remote/`; }
-function pairingLink(tunnelUrl) {
+function pairingLink(tunnelUrl, permanent = false) {
   const frag = `k=${R.token}&b=${R.beaconTopic}&n=${R.ntfyTopic}`;
-  return config.get().remote.useLauncher ? `${launcherUrl()}#${frag}` : `${tunnelUrl}/m#${frag}`;
+  // a permanent link needs no launcher: the phone opens DaAgent directly and stays signed in on that address
+  return config.get().remote.useLauncher && !permanent ? `${launcherUrl()}#${frag}` : `${tunnelUrl}/m#${frag}`;
 }
 
 // ---------- ntfy

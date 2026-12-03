@@ -222,9 +222,13 @@ class Engine extends EventEmitter {
     const prev = this.remoteUrl;
     this.remoteUrl = url;
     if (url && url !== prev) {
-      this.log(`📱 Remote online: ${url}/m`, 'notify');
-      remote.beacon(url);
-      if (remote.state.pairedAt) remote.push('📱 DaAgent remote online', 'Tap to open your remote control.', { priority: 2, tags: ['iphone'] });
+      remote.beacon(url);   // old launcher bookmarks follow it too
+      if (url !== remote.state.lastUrl) {   // a permanent link is announced once, not after every restart
+        this.log(`📱 Remote online${this.tunnel.static ? ' (permanent link)' : ''}: ${url}/m`, 'notify');
+        if (remote.state.pairedAt) remote.push(this.tunnel.static ? '📱 DaAgent has a permanent link now' : '📱 DaAgent remote online',
+          this.tunnel.static ? `${url}/m — open it once from the QR code on your PC, then add it to your home screen.` : 'Tap to open your remote control.', { priority: 2, tags: ['iphone'] });
+        remote.state.lastUrl = url; remote.save();
+      } else this.log(`📱 Remote online: ${url}/m`, 'info');
     }
     this.broadcast();
   }
@@ -249,7 +253,14 @@ class Engine extends EventEmitter {
       const r = await fetch(this.remoteUrl + '/healthz', { signal: AbortSignal.timeout(15_000) });
       this.tunnelFails = r.ok && (await r.text()) === 'daagent-ok' ? 0 : (this.tunnelFails || 0) + 1;
     } catch { this.tunnelFails = (this.tunnelFails || 0) + 1; }
-    if (this.tunnelFails >= 2) { this.tunnelFails = 0; this.log('Tunnel unreachable — reconnecting', 'warn'); this.tunnel.restart(); }
+    if (this.tunnelFails >= 2) {
+      this.tunnelFails = 0;
+      if (this.tunnel.static) {   // permanent link: re-apply the funnel (same address), at most every 10 min
+        if (Date.now() - (this.lastLinkFix || 0) < 10 * MIN) return;
+        this.lastLinkFix = Date.now(); this.log('Permanent phone link not answering — re-applying it', 'warn');
+      } else this.log('Tunnel unreachable — reconnecting', 'warn');
+      this.tunnel.restart();
+    }
     else if (this.remoteUrl && Date.now() - (this.lastBeacon || 0) > 6 * 3600_000) { this.lastBeacon = Date.now(); remote.beacon(this.remoteUrl); }
   }
   upsertRegistry(p, status) {
@@ -278,7 +289,7 @@ class Engine extends EventEmitter {
       marketing: this.marketer.snapshot(), scout: this.scout.snapshot(),
       commands: this.commander.snapshot(), self: this.self.snapshot(),
       permissions: [...this.perms.values()].map(({ timer, resolve, ...x }) => x),
-      remote: { url: this.remoteUrl || null, status: this.tunnel.status, paired: !!remote.state.pairedAt, ntfyTopic: remote.state.ntfyTopic,
+      remote: { url: this.remoteUrl || null, status: this.tunnel.status, provider: this.tunnel.provider, permanent: this.tunnel.static, setupUrl: this.tunnel.setupUrl, hint: this.tunnel.hint, paired: !!remote.state.pairedAt, ntfyTopic: remote.state.ntfyTopic,
         launcher: cfg.remote.useLauncher ? remote.launcherUrl() : null, alwaysAllow: remote.state.alwaysAllow || [], ntfy: cfg.remote.ntfy },
       config: { scheduleMode: cfg.schedule.mode, slots: normalizeSlots(cfg.schedule.slots, cfg.schedule.windowHours * 60), windowHours: cfg.schedule.windowHours,
         workMinutes: cfg.schedule.workMinutes, lastHourMinutes: cfg.schedule.lastHourMinutes, owner: cfg.github.owner, permissionMode: cfg.permissionMode,
