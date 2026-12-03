@@ -17,8 +17,8 @@ body { font-size: 15px; overscroll-behavior-y: contain; }
 /* pairing */
 .pair { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 22px; text-align: center; }
 .pair-logo { width: 96px; filter: drop-shadow(0 0 18px rgba(0, 229, 255, .6)); animation: breathe 4s infinite; }
-.pair h1 { font: 900 28px var(--display); letter-spacing: .3em; margin: 18px 0 8px; background: linear-gradient(90deg, var(--cyan), var(--mag)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.pair h1 span { display: block; font-size: 12px; letter-spacing: .6em; margin-top: 6px; }
+.pair h1 { font: 800 26px var(--brand-font); letter-spacing: .16em; margin: 18px 0 8px; background: linear-gradient(90deg, var(--cyan), var(--vio)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pair h1 span { display: block; font: 500 12px var(--ui); letter-spacing: .1em; margin-top: 6px; -webkit-text-fill-color: var(--dim); color: var(--dim); }
 .pair p { color: var(--dim); max-width: 320px; line-height: 1.5; }
 .pair form { display: flex; gap: 8px; width: 100%; max-width: 360px; margin-top: 18px; }
 .err { color: var(--red); margin-top: 12px; min-height: 20px; }
@@ -30,7 +30,7 @@ textarea { resize: vertical; font-size: 15px; }
 .hdr { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: rgba(3, 5, 11, .82); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
 .hdr-logo { width: 30px; height: 30px; filter: drop-shadow(0 0 8px rgba(0, 229, 255, .6)); }
 .hdr-t { flex: 1; display: grid; }
-.hdr-t b { font: 900 15px var(--display); letter-spacing: .28em; background: linear-gradient(90deg, var(--cyan), var(--mag)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hdr-t b { font: 800 14px var(--brand-font); letter-spacing: .14em; background: linear-gradient(90deg, var(--cyan), var(--vio)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .hdr-t span { font: 500 12px var(--mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .conn { width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 10px var(--red); }
 .conn.ok { background: var(--lime); box-shadow: 0 0 10px var(--lime); animation: pulse 2s infinite; }
