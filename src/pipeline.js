@@ -241,13 +241,26 @@ class Pipeline {
           await git.commit(p.dir, 'docs: README, license and logo');
           return;
         }
-        if (cfg.assets.useBrowser && !p.browserAssetsTried && run.deadline - Date.now() > 8 * 60_000) {
+        const ba = (this.engine.state.browserAssets ||= { fails: 0 });
+        if (cfg.assets.useBrowser && !p.browserAssetsTried && ba.fails < 2 && run.deadline - Date.now() > 12 * 60_000) {
           p.browserAssetsTried = true;
+          const assetsDir = path.join(p.dir, 'assets');
+          const before = fs.existsSync(assetsDir) ? new Set(fs.readdirSync(assetsDir)) : new Set();
           const r = await this.call(p, run, { label: 'Generating logo via ChatGPT/Gemini (browser)', model: 'sonnet', cwd: p.dir, tools: 'write', chrome: true, timeoutMs: 7 * 60_000,
             system: 'You are a DaAgent asset designer working autonomously. Only use the browser for image generation on ChatGPT or Gemini. You may copy the generated image from the Downloads folder into ./assets/. Never enter credentials or change settings. End with "SUMMARY: ..."',
             prompt: P.browserAssets(p.idea) });
+          const produced = fs.existsSync(assetsDir) && fs.readdirSync(assetsDir).some(f => !before.has(f) && /^logo-ai\./i.test(f));
           this.note(p, `Browser assets: ${r.summary || (r.ok ? 'done' : 'skipped')}`);
-          await git.commit(p.dir, 'assets: AI-generated logo');
+          if (produced) {
+            ba.fails = 0;
+            await git.commit(p.dir, 'assets: AI-generated logo');
+          } else {
+            ba.fails++;
+            if (ba.fails >= 2) {
+              config.update({ assets: { useBrowser: false } });
+              this.engine.notify('🖼 Browser logo generation turned off', 'It timed out twice in a row, so DaAgent disabled it to stop wasting session time. Re-enable it in Settings if you want to retry.');
+            }
+          }
           return;
         }
         return this.setPhase(p, 'publish');
